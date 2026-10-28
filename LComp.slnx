@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/api/">
+    <Project Path="api/LComp.Api/LComp.Api.csproj" />
+  </Folder>
+</Solution>

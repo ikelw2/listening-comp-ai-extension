@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "LComp Capture",
+  "version": "0.1.0",
+  "description": "Captures a news tab's article text and audio for comprehension-question generation.",
+  "minimum_chrome_version": "116",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "LComp: open the capture panel for this tab"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "permissions": ["tabCapture", "offscreen", "activeTab", "scripting", "sidePanel", "storage"],
+  "host_permissions": ["http://localhost:5104/*"]
+}

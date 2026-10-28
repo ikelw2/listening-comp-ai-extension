@@ -1,0 +1,502 @@
+# Language Comprehension Test Generator — Working Plan
+
+Oct 27, 2026 · Michael
+
+## Purpose and scope
+
+The tool uses an LLM to write English multiple-choice questions that test comprehension of one foreign-language passage, in the style of SAT reading items and DLPT-style leveling.
+
+- **Input:** one passage: an article, or audio of 30 seconds to about 4 minutes, with its transcript and an English reference translation.
+- **Output:** 1 to 3 questions per passage, each with one stem and four options, exactly one correct, in plain English.
+- **Target modality:** the user picks listening (the default) or reading before generation. Questions are written for that modality, but can still be reused when studying in the other.
+- **Languages:** Russian first. Everything language-specific lives in a language profile, so new languages need no prompt rewrites.
+- **Difficulty:** ILR levels (1 to 3+) by default; the level scale can be swapped later.
+- **Imperfect by design:** "pretty good" questions are the goal. The validator names weaknesses, and the user decides what to keep.
+- **Explanations:** each item carries a short learner explanation as a by-product of generation. It is shown only on request, so it never slows down generating or reviewing.
+- **Storage:** JSON files, so passages and questions are easy to share.
+- **Learner view:** the transcript and translation are hidden behind a button, and available before or after answering.
+- **Scope:** personal study first, with a possible paid product later.
+
+## Pipeline
+
+Four steps turn one passage into reviewed items, and the LLM handles only A to C. Your code does the shuffling, storage, and retry logic.
+
+```mermaid
+flowchart LR
+    IN["Inputs<br/>article text + tab audio<br/>English translation"] --> A["A · Analysis<br/>levels, question count<br/>testable points"]
+    A --> B["B · Generation<br/>up to 3 candidates<br/>in one call"]
+    B --> C["C · Validation<br/>blind check +<br/>passage critique"]
+    C --> HF{"Hard failure?"}
+    HF -- yes --> NC["Next candidate<br/>pool empty: B reruns<br/>at most 2 more times"]
+    NC --> B
+    HF -- no --> R["Your review<br/>soft warnings shown<br/>Accept or Regenerate"]
+    R -- Regenerate --> NC
+    R -- Accept --> BANK["Item bank<br/>stored, then exported"]
+```
+
+Hard failures loop back silently through the candidate pool. Only items with soft warnings, or none, reach you, and Regenerate pulls the next candidate.
+
+### App shape
+
+The extension is the entire user interface. The ASP.NET Core API runs separately, on `localhost` for personal use and on Azure App Service later, and holds the Foundry key.
+
+| Part | Where it runs | Does |
+| --- | --- | --- |
+| Content script | the news tab | reads the article text |
+| Offscreen document | hidden extension page | records tab audio and keeps it audible |
+| Service worker | extension background | starts capture, relays messages, calls the API |
+| Review page | extension page, in a tab or side panel | testable-point checkboxes, review screen, export |
+| Web API | localhost, then Azure | translation, Steps A to C, MP3 conversion, file storage |
+
+**Saving files:** the review page downloads `{id}.json` and `{id}.mp3` with the `chrome.downloads` API (`downloads` permission). Downloads can go into a subfolder of the user's Downloads folder, such as `Lessons/`, but not to an arbitrary path. Picking any folder needs the File System Access API from the review page, which asks the user for permission each session.
+
+**React in the extension:** the review page can be React, bundled with a tool such as Vite. Manifest V3 forbids remotely loaded scripts and `eval`, so everything ships inside the extension.
+
+**Installing:** load the extension unpacked for personal use. Publish to the Chrome Web Store and Edge Add-ons later.
+
+## Build order
+
+Three phases, built on what already works: an ASP.NET Web API backend that calls Microsoft Foundry, and the React and JSON front end. The API key stays on the server, which also matters if this becomes a paid product.
+
+1. **Phase 1: Working pipeline**
+   - Add one Web API endpoint per step: capture upload from the extension with translation, then A, B, and C. Each one fills a prompt file, calls Foundry, and returns JSON.
+   - Keep prompts, the level guide, the issue codes, and the Russian language profile as separate files.
+   - Have the code log token usage from each API response; see Cost estimate.
+   - Use the few sample questions you have as examples, and add more over time.
+   - Done when: 3 Russian passages each produce questions you would keep.
+2. **Phase 2: In the app**
+   - Add a modality selector and testable-point checkboxes before generation.
+   - Add a review screen with soft warnings, Accept, Regenerate, and an "answer not in audio" check.
+   - Shuffle answer positions every time a question is displayed.
+   - Save each accepted passage as a JSON bundle.
+   - Add a learner quiz view with transcript, translation, and explanation buttons.
+   - Done when: you can study a full passage end to end.
+3. **Phase 3: Later** (see Later ideas, in priority order)
+
+## Step 0: Capture (browser extension)
+
+A small Manifest V3 extension for Chrome and Edge collects both inputs from the tab: the article text and the tab's audio. The article text serves as the transcript, and automated transcription is on the Later list. The order is: capture, upload, split into paragraphs, translate, then Step A. MP3 conversion runs in the background at the same time.
+
+1. **Article text (content script).** Inject a script that reads the page text. `document.body.innerText` also picks up menus, footers, and comments, so prefer the page's `<article>` element when one exists, or a readability-style extractor. Keep the page's paragraph breaks, and show the text so the user can trim it before upload.
+2. **Tab audio (`chrome.tabCapture` and an offscreen document).**
+   - The service worker calls `chrome.tabCapture.getMediaStreamId()` when the user clicks the extension, since it needs that user gesture.
+   - It passes the stream ID to an offscreen document, which opens the stream with `getUserMedia` (`chromeMediaSource: 'tab'`).
+   - The offscreen document records with `MediaRecorder` as `audio/webm;codecs=opus`, and stops after 5 minutes or when the user stops it. While recording, the side panel shows a live sound meter and warns after 3 seconds of silence.
+3. **Keep the audio audible (required).** Capturing a tab silences its audio for the user. The offscreen document must always connect the captured stream back to the speakers with an `AudioContext` (`createMediaStreamSource(stream).connect(ctx.destination)`), so the user keeps hearing it while recording.
+4. **Crop (optional).** After stopping, the side panel shows a waveform with start and end handles and plays the selection. Only the range is chosen here; the recording itself is not cut in the browser.
+5. **Upload.** Send the text, the WebM, and the crop range (`cropStartMs`, `cropEndMs`) to the ASP.NET Core API as `multipart/form-data`. The server creates the passage GUID and saves the uncut `{id}.webm` plus `{id}.upload.json` with the text, source URL, and crop range.
+6. **Split into paragraphs** using the page's own paragraph breaks. This gives the paragraph pairs the player expects.
+7. **Translate per paragraph,** so transcript and translation stay aligned.
+8. **Convert to MP3 in the background.** A hosted `BackgroundService` runs ffmpeg (for example through FFMpegCore) to write `{id}.mp3`, keeping only the crop range when one was given. Export waits until it exists.
+9. **Continue to Step A** with the paragraphs joined into one text.
+
+**Manifest permissions:**
+
+- `tabCapture`, `offscreen`, `activeTab`, and `scripting`
+- `sidePanel` for the capture panel, and `storage` to keep recording state across service worker restarts
+- `host_permissions` for your API's URL
+- No CORS setup is needed for calls from the service worker or extension pages, because `host_permissions` covers them
+
+**The article and the audio may not match.** News articles often differ from what's actually spoken, and a passage can include content that isn't in the audio. The `NOT_IN_AUDIO` check on the review screen covers this for now.
+
+## Step A: Passage analysis
+
+Step A runs once per passage. It returns the testable points, which the user sees as checkboxes before generating. Transcript subtleties, such as omitted filler words, are deliberately ignored here.
+
+```text
+ROLE
+You are an expert foreign-language test developer trained in the ILR
+proficiency scale and DLPT item-writing practice.
+
+INPUT
+<language>{language_name}</language>
+<language_notes>{from the language profile}</language_notes>
+<target_modality>{listening | reading}</target_modality>
+<transcript>{source-language transcript}</transcript>
+<translation>{English reference translation}</translation>
+
+TASK
+1. Rate the passage's overall ILR level and explain why in one sentence.
+2. State the highest item level the passage can honestly support.
+3. Recommend how many questions (1 to 3) it can support.
+4. Write a two-sentence English summary of the passage.
+5. List the testable points, sorted from lowest to highest level.
+   A rich point may support more than one question.
+
+RULES
+- Work from the source-language text. Use the translation to verify.
+- Do not invent content that is not in the passage.
+- If the passage is simple, say so. Do not inflate levels.
+
+OUTPUT
+JSON only, matching schema_A below.
+```
+
+**schema_A (draft):**
+
+```json
+{
+  "schema_version": "1.0",
+  "language": "ru",
+  "passage_level": "2+",
+  "passage_level_reason": "",
+  "max_supportable_level": "3",
+  "recommended_question_count": 2,
+  "summary_en": "",
+  "testable_points": [
+    {
+      "id": "tp1",
+      "span": "exact Russian text",
+      "meaning": "what it conveys, in English",
+      "type": "stated_fact | main_idea | inference | attitude_tone | idiom | cultural_reference | speaker_purpose",
+      "explicitness": "stated | implied | idiomatic",
+      "suggested_level": "2",
+      "translation_note": null
+    }
+  ]
+}
+```
+
+The user sees `passage_level`, `max_supportable_level`, and one checkbox per testable point, all checked by default. Unchecked points are not sent to Step B.
+
+## Step B: Question generation
+
+Step B writes up to 3 candidates in one call from the checked testable points. A rich point may get more than one candidate, here or on a later run. Regenerate shows the next candidate without a new call. The wording favors "pretty good" items over strict rules that cause hard failures.
+
+```text
+ROLE
+You write multiple-choice comprehension items, in the style of SAT
+reading items, that test understanding of a {language_name} passage.
+All questions and options are in English.
+
+INPUT
+<language_notes>{from the language profile}</language_notes>
+<target_modality>{listening | reading}</target_modality>
+<passage_level>{level}</passage_level>
+<target_item_level>{level}</target_item_level>
+<testable_points>{checked points from Step A}</testable_points>
+<transcript>{full transcript}</transcript>
+<translation>{reference translation}</translation>
+<examples>{2 or 3 approved items, if available}</examples>
+<distractor_types>{list from the distractor guide}</distractor_types>
+
+TASK
+Write {candidate_count} items. Spread them across the testable points;
+a rich point may get two items that test different things.
+
+ITEM REQUIREMENTS
+- One stem and four options. Exactly one option is correct, supported by the passage.
+- The item should require understanding the {language_name} passage, not general knowledge.
+- Avoid translating the key phrase being tested in the stem.
+- Stems such as "Which statement is most accurate?" are fine when they fit the passage better than a direct question.
+- Level guidance: {row from the level guide}
+
+MODALITY
+The learner will {listen to the audio | read the text}. Prioritize testing meaning over spelling, pronunciation, or text layout. Where they can't be separated, that's acceptable.
+
+DISTRACTORS
+- Aim for wrong options that are plausible to a learner who partly understood the passage. Use the distractor types as a guide.
+- If the passage content doesn't allow three strong distractors, it is acceptable to invent distractors provided they are plausible in relation to the passage content.
+- Keep the four options similar in length and form where possible.
+- No "all of the above" or "none of the above."
+
+ENGLISH
+- Plain English at about a B1 reading level. Short stems.
+
+OUTPUT
+A JSON array of items, each:
+{
+  "point_id": "",
+  "stem": "",
+  "correct": "",
+  "distractors": [{"text": "", "type": ""}, ...3],
+  "evidence_span": "",
+  "explanation_for_learner": "",
+  "item_level": "",
+  "question_type": ""
+}
+```
+
+`explanation_for_learner` costs only a few dozen output tokens per item. It is stored with the item and shown only when someone asks for it.
+
+## Step C: Validation
+
+Step C makes two calls per batch of candidates, and never shows the validator the answer key. Your code compares the validator's choices with the keys.
+
+**C1: Blind check.** Send all candidates in one call with no passage, using a cheap model. Any item the model answers correctly with high confidence fails as `ANSWERABLE_WITHOUT_PASSAGE`.
+
+**C2: Passage check and critique.** Send all candidates in one call, with the transcript but no translation. The model answers each item, then reports issues using only the codes from the registry.
+
+```text
+You are reviewing multiple-choice comprehension items for a
+{language_name} passage. You have not been told the correct answers.
+
+<transcript>{transcript}</transcript>
+<items>{each item's id, stem, and options A to D}</items>
+<issue_codes>{validator codes from issue_codes.json, with descriptions}</issue_codes>
+
+For each item:
+1. Answer it, and give your confidence from 0 to 1.
+2. List every option you consider defensible.
+3. Report problems using ONLY the codes given, each with a one-sentence note in plain English for the reviewer. Return an empty list if there are none.
+
+OUTPUT
+JSON array: [{"item_id": "", "answer": "", "confidence": 0,
+  "defensible": [], "issues": [{"code": "", "note": ""}]}]
+```
+
+### Issue code registry
+
+The codes live in one file, `issue_codes.json`, which the validator prompt and the review screen both read. Adding a code is a file edit. Every logged issue keeps its code, so you can later count which problems occur most and tune the prompts.
+
+```json
+{
+  "registry_version": "1.0",
+  "codes": [
+    {
+      "code": "WEAK_DISTRACTOR",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "A wrong option can be ruled out without understanding the passage.",
+      "user_text": "A wrong answer is too easy to rule out.",
+      "checkbox_label": "Make the wrong answers more convincing",
+      "regen_hint": "Replace weak distractors with plausible misreadings of the passage.",
+      "active": true
+    }
+  ]
+}
+```
+
+`checkbox_label` and `regen_hint` wait for the later checkbox-feedback feature. `source: user` marks checks that only a person can make.
+
+| Code | Tier | Source | What the user sees |
+| --- | --- | --- | --- |
+| `MULTIPLE_CORRECT` | Hard | Validator | More than one answer can be defended. |
+| `ANSWERABLE_WITHOUT_PASSAGE` | Hard | Validator (C1) | The question can be answered without the passage. |
+| `UNSUPPORTED_ANSWER` | Hard | Code | The validator chose a different answer than the key. |
+| `MALFORMED` | Hard | Code | The item is incomplete or broken. |
+| `STEM_GIVES_AWAY_ANSWER` | Soft | Validator | The question translates the phrase being tested. |
+| `OPTION_LENGTH_MISMATCH` | Soft | Validator | One option is much longer or shorter than the others. |
+| `WEAK_DISTRACTOR` | Soft | Validator | A wrong answer is too easy to rule out. |
+| `LEVEL_BELOW_TARGET` | Soft | Validator | The item is easier than the requested level. |
+| `MINOR_DETAIL` | Soft | Validator | The item tests a side detail. |
+| `COMPLEX_ENGLISH` | Soft | Validator | The English is harder than it needs to be. |
+| `NOT_IN_AUDIO` | Soft | User | The answer relies on transcript text that isn't in the audio. |
+
+**Handling:**
+
+- **Hard failure:** your code drops the candidate and moves to the next one. When candidates run out, Step B runs again, at most 2 more times. After that, the best attempt is shown with its warnings.
+- **Soft warnings:** the item goes to review with its notes. The user can tick `NOT_IN_AUDIO` after listening, then choose Accept or Regenerate.
+
+## Level guide
+
+Each row of this table is inserted into Step B's prompt as `{row from the level guide}`. Keep it in a separate file, so a CEFR or ACTFL version can replace it later. An item should rarely be rated above its passage.
+
+| Level | What the item tests | Typical question types |
+| --- | --- | --- |
+| 1 / 1+ | Isolated, explicitly stated facts | Numbers, names, places, simple sequence |
+| 2 | Explicit facts and the main idea of factual reporting | Main idea; who, what, when, where; stated cause and effect |
+| 2+ | Inference from several stated details | Speaker's purpose; main point versus support; implied conclusion |
+| 3 | Meaning that is implied rather than stated | Attitude, tone, irony, idioms, hedging, hypotheticals, cultural references |
+| 3+ / 4 | Subtle intent and rhetorical strategy | Shifts in register; deliberately obscured intent; persuasive technique |
+
+## Language profiles
+
+All three prompts are written in English and stay the same for every language. Anything language-specific comes from one profile file per language, such as `languages/ru.json`. Adding a language means writing one profile and a few example items.
+
+```json
+{
+  "code": "ru",
+  "name": "Russian",
+  "script": "Cyrillic",
+  "chars_per_token": 3,
+  "language_notes": "Particles such as же, ведь, -то and ну often carry attitude. A switch between ты and вы signals a change in relationship. Verb aspect can change the meaning of a sentence. Diminutives can signal affection or irony. Word order shifts for emphasis.",
+  "distractor_notes": "Common learner traps: aspect pairs, false friends, literal readings of idioms, and negation with ни.",
+  "examples_file": "examples/ru.json"
+}
+```
+
+- `language_notes` goes into Steps A and B, so the model knows where level-3 meaning tends to hide in that language.
+- `chars_per_token` feeds the cost estimate shown before generation.
+- The level guide and the issue codes stay language-neutral.
+
+## Distractor guide
+
+This starter list of 15 types is stored as `distractor_types.json` and sent to Step B as a menu, not a rulebook. Each distractor Step B writes is tagged with its type, so you can see which types produce good items. Language-specific traps go in the language profile.
+
+| Type | The wrong option… | Suits levels |
+| --- | --- | --- |
+| `wrong_number_time` | changes a number, date, time, or quantity | 1 to 2 |
+| `wrong_attribution` | gives a detail to the wrong person, place, or group | 1 to 2+ |
+| `sequence_error` | puts events in the wrong order | 1+ to 2 |
+| `true_but_irrelevant` | is true per the passage but doesn't answer the question | 2 to 3 |
+| `narrowing` | covers only part of the main idea | 2 to 2+ |
+| `overgeneralization` | turns a limited claim into an absolute one | 2 to 3 |
+| `negation_flip` | misses or adds a negation | 2 to 3 |
+| `cause_effect_reversal` | swaps cause and effect | 2 to 2+ |
+| `outside_knowledge` | sounds right from general knowledge but isn't stated | 2 to 3 |
+| `topic_word_overlap` | mentions words the learner will recognize, in a wrong claim | 1+ to 2+ |
+| `hypothetical_as_fact` | treats a possibility or condition as something that happened | 2+ to 3 |
+| `reported_vs_own_view` | confuses a view the speaker reports with the speaker's own | 2+ to 3 |
+| `opposite_stance` | reverses the speaker's attitude or opinion | 2+ to 3+ |
+| `literal_idiom` | takes an idiom or figure of speech literally | 3 to 3+ |
+| `tone_misread` | takes irony, sarcasm, or politeness at face value | 3 to 3+ |
+
+To grow the list, compare it against published item-writing guides, such as DLPT and AP language test specifications, and note which types your own accepted items use most.
+
+## Storage format
+
+Each passage is exactly one JSON file containing all of its questions, which matches what the passage player loads. That one file is also what people share.
+
+```json
+{
+  "schema_version": "1.0",
+  "passage_id": "3f2b8c1e-7a4d-4e9b-9c61-2d5f0a8e4b17",
+  "language": "ru",
+  "target_modality": "listening",
+  "source_url": "",
+  "audio_file": "3f2b8c1e-7a4d-4e9b-9c61-2d5f0a8e4b17.mp3",
+  "paragraphs": [{ "transcript": "", "translation": "" }],
+  "analysis": { "...": "schema_A output" },
+  "questions": [
+    {
+      "id": "q1",
+      "stem": "",
+      "correct": "",
+      "distractors": [{"text": "", "type": ""}],
+      "evidence_span": "",
+      "explanation_for_learner": "",
+      "item_level": "",
+      "question_type": "",
+      "accepted_warnings": [],
+      "model": "",
+      "created": ""
+    }
+  ]
+}
+```
+
+- **Audio:** the file is referenced by name and kept next to the JSON. For a truly single-file share, the audio could be embedded as base64 inside the JSON, at about a third more in size.
+- **Accepting questions:** accepting a question appends it to `questions`. Regenerating replaces only that entry.
+- **Hand-edited files:** if someone edits and breaks a file, the app checks it against the schema on load. It names the broken field rather than crashing.
+- **Answer order:** answers are stored unshuffled, and the player shuffles them each time a question is shown.
+
+Store the transcript and translation as aligned paragraph pairs rather than two long strings. The prompts join the paragraphs into one text, and the player export copies them over unchanged.
+
+## Export format (passage player)
+
+The shareable output is a separate, slimmer JSON file in the passage player's format. The internal storage file is the working copy, and an Export step writes the player file from it.
+
+```json
+{
+  "id": "3f2b8c1e-7a4d-4e9b-9c61-2d5f0a8e4b17",
+  "mediaUrl": "media/3f2b8c1e-7a4d-4e9b-9c61-2d5f0a8e4b17.mp3",
+  "language": "ru",
+  "translationLanguage": "en",
+  "sources": ["https://..."],
+  "questions": [
+    {
+      "prompt": "Select the most accurate statement.",
+      "choices": ["...", "...", "...", "..."],
+      "correctChoice": 0
+    }
+  ],
+  "paragraphs": [
+    { "transcript": "...", "translation": "..." }
+  ]
+}
+```
+
+The files are named `{id}.json` and `{id}.mp3`. Matching filenames are what let the player pair a lesson with its audio.
+
+| Player field | Taken from |
+| --- | --- |
+| `id` | `passage_id`, a GUID created when the passage is first saved |
+| `mediaUrl` | `media/{id}.mp3` |
+| `language` | `language` |
+| `translationLanguage` | always `en` for now |
+| `sources` | `source_url`, as a list |
+| `questions` | one entry per accepted question, in the order accepted (one or more) |
+| `questions[].prompt` | `stem` |
+| `questions[].choices` | `correct`, then the 3 distractor texts, in a fixed order |
+| `questions[].correctChoice` | 0-based index of the correct answer in `choices` |
+| `paragraphs` | `paragraphs`, copied as is |
+
+**No shuffling here.** The export writes choices in a fixed order, and the player shuffles them only when rendering a question, so the file and `correctChoice` never change.
+
+**What export leaves out:** explanations, levels, distractor types, evidence spans, and accepted warnings stay only in the internal file. If the player should show explanations later, add an optional `explanation` field to its questions; older player files without it still load.
+
+**Export checks:**
+
+- at least one question
+- each question has exactly 4 choices
+- `correctChoice` is between 0 and 3
+- at least one paragraph has both a transcript and a translation
+- the JSON file, the mp3 file, and `id` all use the same GUID
+
+## Cost estimate
+
+A full A-to-C run costs roughly 3 to 16 cents per passage, so $150 covers somewhere between about 900 and 4,000 passages. Output tokens, including the model's hidden reasoning, are most of the cost, so set reasoning effort to low.
+
+| Model setup | 1-minute passage | 4-minute passage | 4-minute passages per $150 |
+| --- | --- | --- | --- |
+| All steps on GPT-5 mini | $0.03 | $0.04 | about 4,000 |
+| All steps on GPT-5.4 mini | $0.06 | $0.09 | about 1,700 |
+| GPT-5.4 for Step B; 5.4 mini for A and C2; 5.4 nano for C1 | $0.12 | $0.16 | about 900 |
+
+**Assumptions:**
+
+- **Text size:** Russian at about 3 characters per token, and English at about 4.
+- **Translation length:** about as long as the transcript in characters. Your English figures (500 to 4,000 characters) look low next to 2,000 to 20,000 Russian characters, so this estimate errs high.
+- **Instructions and examples:** about 3,000 tokens per call.
+- **Batching:** 3 candidates per Step B call, with C1 and C2 each batched into one call.
+- **Regeneration:** adds about 50% when used.
+- **Prices:** per 1M tokens, input / output: GPT-5.4 at $2.50 / $15, GPT-5.4 mini at $0.75 / $4.50, GPT-5 mini at $0.25 / $2.00, and GPT-5.4 nano at $0.20 / $1.25 ([Sim model list](https://www.sim.ai/models/azure-openai), [Maxim](https://www.getmaxim.ai/bifrost/llm-cost-calculator/provider/azure/model/gpt-5-mini)). Confirm these on the [Azure OpenAI pricing page](https://azure.microsoft.com/pricing/details/azure-openai/) for your region.
+
+**Logging tokens in code:** every Foundry response includes a usage object with input and output token counts; for reasoning models, the output count includes the reasoning tokens. With the .NET OpenAI SDK, read `completion.Usage.InputTokenCount` and `completion.Usage.OutputTokenCount` after each call. Multiply them by rates kept in a config file, and save the cost with the passage. The Foundry portal and Azure Cost Management show totals only, a few hours late, so also set a budget alert there, for example at $50 and $100.
+
+## Decisions log
+
+Newest first. Add a row whenever a choice is made or reversed.
+
+| Date | Decision | Reason |
+| --- | --- | --- |
+| 2026-10-27 | Crop is picked in the side panel and applied by ffmpeg during MP3 conversion; the WebM stays uncut. | No browser re-encoding or new dependency, and the original is kept for re-cropping. |
+| 2026-10-27 | Recordings can run up to 5 minutes, with a live sound meter. | Passages run up to about 4 minutes; the meter shows right away when nothing is being captured. |
+| 2026-10-27 | The side panel uploads the recording, not the service worker. | Extension messages can't carry the recording, and the panel already holds the article text. |
+| 2026-10-27 | Capture controls live in a side panel opened by the toolbar icon. | It stays open while recording, and can later hold the trim and review screens. |
+| 2026-10-27 | Repo layout: `extension/` (MV3, React, Vite, TypeScript) and `api/LComp.Api` (.NET 10, controllers), with `LComp.slnx` at the root. | Keeps the two parts separate and simple to build. |
+| 2026-10-27 | Russian first; language-specific content lives in profile files. | Keeps the prompts and pipeline unchanged for future languages. |
+| 2026-10-27 | Build on ASP.NET Web API with Foundry, and the React and JSON front end. | Both already work, and the API key stays on the server. |
+| 2026-10-27 | Storage: one JSON file per passage, holding all of its questions. | Matches the passage player's input and is easy to share. Files are checked against the schema on load. |
+| 2026-10-27 | The user picks the target modality (listening by default). | Replaces "one set serves both." The questions are still usable for review when reading. |
+| 2026-10-27 | The user picks testable points with checkboxes; a point may yield several questions. | User control, without extra AI logic. |
+| 2026-10-27 | Transcript subtleties are ignored; the user flags `NOT_IN_AUDIO` during review. | Keeps the pipeline short; the user chooses the sources. |
+| 2026-10-27 | Overlap between questions is left to user review; the "already used" feature moves to Later. | Simpler for now. |
+| 2026-10-27 | Prompt wording prefers and prioritizes rather than requires. | Pretty-good items beat strict rules that cause hard failures. |
+| 2026-10-27 | Issue codes and distractor types are kept as JSON registries. | Reusable, countable, and ready to become checkboxes. |
+| 2026-10-27 | Learner explanations are generated with each item and shown on request. | They cost little and never block review. |
+| 2026-10-27 | Step B returns up to 3 candidates per call; C1 and C2 are each one batched call. | Cuts repeated input tokens; Regenerate is instant. |
+| 2026-10-27 | v1 Regenerate sends no feedback. | Simpler to build; checkbox feedback comes later. |
+| 2026-10-27 | Hard failures retry automatically (at most 2 rounds); soft warnings go to the user. | The user decides what's good enough. |
+| 2026-10-27 | Source rights are not handled. | Personal study use. Revisit before any paid release. |
+| 2026-10-26 | Steps A to C use LLM API calls; no vector database in v1. | Passages fit in the prompt. |
+| 2026-10-26 | Answer positions are shuffled in code, every time a question is shown. | LLMs tend to put the correct answer in B or C. |
+
+## Open questions
+
+- [ ] **Translation service:** Azure Translator or a Foundry mini model? Compare both on 3 clips.
+- [ ] **Paragraphs:** should the user be able to merge or split the page's paragraphs before generation?
+- [ ] **Step B model:** run the same 3 Russian passages on GPT-5.4 mini and GPT-5.4, then compare quality against cost.
+- [ ] **Before any paid release:** source rights, user accounts, and per-user cost limits.
+
+## Later ideas
+
+1. Automated transcription (Fast Transcription API, which accepts WebM directly) for pages with no matching article text, or to check the article against the audio.
+2. Speaker labels (diarization) for multi-speaker clips.
+3. "Already used" overlap prevention between questions on one passage.
+4. Checkbox feedback for regeneration, built from the issue-code registry.
+5. A vector store, for picking matching examples and catching duplicate questions.
+6. Level calibration from real quiz results.
+7. CEFR and ACTFL level guides.
+8. Score tracking per modality.

@@ -1,0 +1,19 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+
+# API data (captured passages)
+api/LComp.Api/App_Data/
+
+# Extension
+extension/node_modules/
+extension/dist/
+extension/.env.local
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

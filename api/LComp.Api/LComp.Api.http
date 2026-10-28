@@ -1,0 +1,24 @@
+@LComp.Api_HostAddress = http://localhost:5104
+
+# Step 0 upload. Put a short sample.webm next to this file first.
+POST {{LComp.Api_HostAddress}}/api/passages
+Content-Type: multipart/form-data; boundary=lcomp
+
+--lcomp
+Content-Disposition: form-data; name="text"
+
+Первый абзац.
+
+Второй абзац.
+--lcomp
+Content-Disposition: form-data; name="sourceUrl"
+
+https://example.com/article
+--lcomp
+Content-Disposition: form-data; name="audio"; filename="sample.webm"
+Content-Type: audio/webm
+
+< ./sample.webm
+--lcomp--
+
+###
