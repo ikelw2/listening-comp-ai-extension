@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../shared/config';
 import { STATE_KEYS, type ArticleState, type CaptureState, type TargetTab, type WorkerRequest } from '../shared/messages';
+import { ConfirmUploadDialog } from './ConfirmUploadDialog';
 import { CropEditor, type CropRange } from './CropEditor';
 import { SoundMeter } from './SoundMeter';
 
@@ -95,6 +96,7 @@ export function App() {
   const [beforeJoin, setBeforeJoin] = useState<string | null>(null);
   const [upload, setUpload] = useState<UploadState>({ status: 'idle' });
   const [crop, setCrop] = useState<CropRange | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   const busy = capture.status === 'starting' || capture.status === 'recording';
 
@@ -189,9 +191,19 @@ export function App() {
         <section className="recorded">
           <div className="label">Drag the red handles to crop · {(capture.recording.size / 1024).toFixed(0)} KB</div>
           <CropEditor blobUrl={capture.recording.blobUrl} onChange={setCrop} />
+          <ConfirmUploadDialog
+            open={confirming}
+            text={text}
+            audioMs={crop ? crop.endMs - crop.startMs : capture.recording.durationMs}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => {
+              setConfirming(false);
+              void uploadRecording();
+            }}
+          />
 
           <div className="row">
-            <button onClick={uploadRecording} disabled={upload.status === 'uploading'}>
+            <button onClick={() => setConfirming(true)} disabled={upload.status === 'uploading'}>
               {upload.status === 'uploading' ? 'Uploading…' : 'Upload'}
             </button>
             <button className="secondary" onClick={() => sendToWorker('discard-recording')}>

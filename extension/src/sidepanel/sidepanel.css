@@ -212,3 +212,53 @@ button.small {
   padding: 3px 10px;
   font-size: 12px;
 }
+
+/* Upload confirmation */
+dialog.confirm {
+  width: calc(100% - 32px);
+  max-width: 480px;
+  max-height: calc(100vh - 32px);
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+dialog.confirm[open] {
+  display: flex;
+}
+
+dialog.confirm::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+dialog.confirm h2 {
+  font-size: 15px;
+  margin: 0;
+}
+
+dialog.confirm p {
+  margin: 0;
+}
+
+.preview {
+  margin: 0;
+  padding: 8px 8px 8px 28px;
+  overflow-y: auto;
+  min-height: 60px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.preview li + li {
+  margin-top: 10px;
+}
+
+.preview li::marker {
+  color: var(--muted);
+}
