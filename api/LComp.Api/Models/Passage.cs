@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace LComp.Api.Models;
 
 /// <summary>
@@ -19,7 +17,8 @@ public sealed class PassageDocument
     /// <summary>Step A output; null until analysis runs.</summary>
     public PassageAnalysis? Analysis { get; set; }
 
-    public List<JsonElement> Questions { get; set; } = [];
+    /// <summary>Accepted items, in the order accepted (PLAN.md storage format).</summary>
+    public List<AcceptedQuestion> Questions { get; set; } = [];
 
     /// <summary>Step B items not yet accepted, with their status and issues. Export leaves these out.</summary>
     public List<QuestionCandidate> Candidates { get; set; } = [];

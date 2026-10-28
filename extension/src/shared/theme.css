@@ -1,0 +1,110 @@
+/* Colors and base controls shared by the side panel and the review page. */
+
+:root {
+  color-scheme: light dark;
+  --fg: #1f2328;
+  --muted: #656d76;
+  --bg: #ffffff;
+  --border: #d0d7de;
+  --accent: #0b6bcb;
+  --danger: #c62828;
+  --ok: #1a7f37;
+  --warn: #9a6700;
+  --wave: var(--accent);
+  --wave-dim: rgba(128, 128, 128, 0.35);
+  --handle: var(--danger);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6edf3;
+    --muted: #8d96a0;
+    --bg: #161b22;
+    --border: #30363d;
+    --accent: #4493f8;
+    --danger: #f85149;
+    --ok: #3fb950;
+    --warn: #d29922;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.label,
+.meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.controls,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.warning {
+  color: var(--warn);
+  margin: 4px 0 0;
+}
+
+button.link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 6px 4px;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--border);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.error {
+  color: var(--danger);
+  margin: 0;
+}
+
+.ok {
+  color: var(--ok);
+  margin: 0;
+  word-break: break-all;
+}
+
+button.small {
+  padding: 3px 10px;
+  font-size: 12px;
+}

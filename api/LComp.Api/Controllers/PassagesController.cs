@@ -228,6 +228,73 @@ public sealed class PassagesController(
     /// The passage working copy {id}.json: paragraphs with translations (Steps 0.6–0.7), then
     /// analysis and questions as later steps add them. 202 while it's still being prepared.
     /// </summary>
+    /// <summary>
+    /// Every uploaded passage, newest first, with its status: translating (no {id}.json yet),
+    /// failed, or ready.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType<List<PassageSummary>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListPassages(CancellationToken ct)
+    {
+        var rows = new List<PassageSummary>();
+        foreach (var id in storage.ListAll())
+        {
+            var upload = await storage.ReadUploadAsync(id, ct);
+            if (upload is null) continue;
+            var passage = await storage.ReadPassageAsync(id, ct);
+            var status = passage is not null ? "ready"
+                : System.IO.File.Exists(storage.FilePath(id, PassageFiles.PassageError)) ? "failed"
+                : "translating";
+            var firstLine = (upload.Text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+            rows.Add(new PassageSummary(
+                id,
+                upload.Created,
+                upload.SourceUrl,
+                firstLine.Length > 90 ? firstLine[..90] + "…" : firstLine,
+                status,
+                passage?.Paragraphs.Count ?? 0,
+                passage?.Analysis?.PassageLevel,
+                passage?.Questions.Count ?? 0,
+                passage?.Analysis?.RecommendedQuestionCount ?? 0,
+                passage?.Usage.Sum(u => u.CostUsd ?? 0) ?? 0));
+        }
+        return Json(rows.OrderByDescending(r => r.Created).ToList());
+    }
+
+    /// <summary>Accept: copies the candidate to the passage's questions. Body: { "notInAudio": true } if ticked.</summary>
+    [HttpPost("{id:guid}/candidates/{candidateId}/accept")]
+    [ProducesResponseType<AcceptedQuestion>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Accept(
+        Guid id, string candidateId, [FromBody] ReviewDecision? decision, [FromServices] QuestionPipeline pipeline, CancellationToken ct) =>
+        ReviewAsync(async () => Json(await pipeline.AcceptAsync(id, candidateId, decision?.NotInAudio ?? false, ct)));
+
+    /// <summary>Regenerate: marks the candidate rejected. Then ask for the next one.</summary>
+    [HttpPost("{id:guid}/candidates/{candidateId}/reject")]
+    [ProducesResponseType<QuestionCandidate>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Reject(
+        Guid id, string candidateId, [FromBody] ReviewDecision? decision, [FromServices] QuestionPipeline pipeline, CancellationToken ct) =>
+        ReviewAsync(async () => Json(await pipeline.RejectAsync(id, candidateId, decision?.NotInAudio ?? false, ct)));
+
+    private async Task<IActionResult> ReviewAsync(Func<Task<IActionResult>> run)
+    {
+        try
+        {
+            return await run();
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or FileNotFoundException)
+        {
+            return Problem(title: ex.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Problem(title: ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PassageDocument))]
     [ProducesResponseType<PendingResponse>(StatusCodes.Status202Accepted)]

@@ -48,6 +48,8 @@ The extension is the entire user interface. The ASP.NET Core API runs separately
 | Review page | extension page, in a tab or side panel | testable-point checkboxes, review screen, export |
 | Web API | localhost, then Azure | translation, Steps A to C, MP3 conversion, file storage |
 
+**Review page (as built, basic):** `review.html` opens in a tab, from the side panel's **Review questions** (after an upload) or **All passages**. It lists every passage (status, level, questions accepted of recommended, cost). For one passage it shows the MP3 player, the transcript and translation behind a button, the modality choice and **Analyze**, testable-point checkboxes, then one question at a time: options shuffled on every showing, the correct one marked, distractor types, evidence, soft and hard warnings in the registry's words, the learner explanation on request, a "not in the audio" checkbox, and **Accept** / **Regenerate**. Accepted questions are listed with the warnings they were accepted with. API additions: `GET /api/passages`, `GET /api/issue-codes`, and `POST /api/passages/{id}/candidates/{candidateId}/accept` and `/reject`. Export is not built yet.
+
 **Saving files:** the review page downloads `{id}.json` and `{id}.mp3` with the `chrome.downloads` API (`downloads` permission). Downloads can go into a subfolder of the user's Downloads folder, such as `Lessons/`, but not to an arbitrary path. Picking any folder needs the File System Access API from the review page, which asks the user for permission each session.
 
 **React in the extension:** the review page can be React, bundled with a tool such as Vite. Manifest V3 forbids remotely loaded scripts and `eval`, so everything ships inside the extension.
@@ -474,6 +476,8 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | The review page opens in a browser tab, not the side panel. | It needs the room: transcript, points, and the question card. The plan allowed either. |
+| 2026-10-28 | Regenerate marks the shown item `rejected` and asks for the next one; Accept copies it to `questions` (status `accepted`) with its warning codes, plus `NOT_IN_AUDIO` if ticked. | Rejected items stay in the file, so issue counts can be tuned later. |
 | 2026-10-28 | `ANSWERABLE_WITHOUT_PASSAGE` is a soft warning for idiom items (the item's question type or its point's type is `idiom`), set by `soft_for_question_types` in `issue_codes.json`. | The blind validator knows Russian, so items on what a word or idiom means always "pass" without the passage; for a learner, that is the point. English idiom-type stems that are guessable also become soft, so the warning stays visible in review. |
 | 2026-10-28 | C1 runs one call per item, not one batched call (`Foundry:BlindCheckSeparately`). | Batched, the other items' stems and options leaked the passage; every test item failed. Costs about $0.0006 per item. |
 | 2026-10-28 | The next-question endpoint holds the retry rules: skip hard failures, at most 3 Step B calls per request, then the best attempt. | Puts PLAN.md's handling rules in code, ready for the review screen. |

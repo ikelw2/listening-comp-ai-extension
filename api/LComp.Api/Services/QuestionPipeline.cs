@@ -115,6 +115,61 @@ public sealed class QuestionPipeline(
         return new NextCandidateResult(await MarkShownAsync(id, best.Id, ct), BestAttempt: true, rounds);
     }
 
+    /// <summary>
+    /// Accept: copies the candidate to the passage's questions with the warnings it was accepted
+    /// with (plus NOT_IN_AUDIO if the reviewer ticked it) and marks it accepted.
+    /// </summary>
+    public async Task<AcceptedQuestion> AcceptAsync(Guid id, string candidateId, bool notInAudio, CancellationToken ct)
+    {
+        AcceptedQuestion? accepted = null;
+        await storage.UpdatePassageAsync(id, p =>
+        {
+            var c = Reviewable(p, candidateId);
+            if (notInAudio) AddNotInAudio(c);
+            c.Status = CandidateStatus.Accepted;
+            accepted = new AcceptedQuestion(
+                $"q{p.Questions.Count + 1}", c.Id, c.PointId, c.Stem, c.Correct, c.Distractors, c.EvidenceSpan,
+                c.ExplanationForLearner, c.ItemLevel, c.QuestionType,
+                c.Issues.Select(i => i.Code).Distinct().ToList(), c.Model, DateTimeOffset.UtcNow);
+            p.Questions.Add(accepted);
+            return Task.CompletedTask;
+        }, ct);
+        return accepted!;
+    }
+
+    /// <summary>Regenerate: marks the candidate rejected, keeping NOT_IN_AUDIO if ticked so it can be counted.</summary>
+    public async Task<QuestionCandidate> RejectAsync(Guid id, string candidateId, bool notInAudio, CancellationToken ct)
+    {
+        QuestionCandidate? rejected = null;
+        await storage.UpdatePassageAsync(id, p =>
+        {
+            rejected = Reviewable(p, candidateId);
+            if (notInAudio) AddNotInAudio(rejected);
+            rejected.Status = CandidateStatus.Rejected;
+            return Task.CompletedTask;
+        }, ct);
+        return rejected!;
+    }
+
+    private static QuestionCandidate Reviewable(PassageDocument p, string candidateId)
+    {
+        var c = p.Candidates.FirstOrDefault(x => x.Id == candidateId)
+            ?? throw new KeyNotFoundException($"No candidate {candidateId}.");
+        if (c.Status is CandidateStatus.Accepted or CandidateStatus.Rejected)
+        {
+            throw new InvalidOperationException($"Candidate {candidateId} is already {c.Status}.");
+        }
+        return c;
+    }
+
+    private static void AddNotInAudio(QuestionCandidate c)
+    {
+        if (c.Issues.All(i => i.Code != "NOT_IN_AUDIO"))
+        {
+            c.Issues.Add(new ItemIssue("NOT_IN_AUDIO", "The reviewer marked that the answer isn't in the audio."));
+        }
+    }
+
     private async Task<QuestionCandidate> MarkShownAsync(Guid id, string candidateId, CancellationToken ct)
     {
         QuestionCandidate? shown = null;

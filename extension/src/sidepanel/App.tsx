@@ -60,6 +60,12 @@ function useArticleText(): [string, (text: string) => void] {
   return [text, update];
 }
 
+/** Opens the review page in a tab: one passage, or the list of all passages. */
+function openReview(passageId?: string) {
+  const url = chrome.runtime.getURL(passageId ? `review.html?id=${passageId}` : 'review.html');
+  void chrome.tabs.create({ url });
+}
+
 function countParagraphs(text: string): number {
   return text.split(/\n\s*\n/).filter((p) => p.trim() !== '').length;
 }
@@ -149,7 +155,12 @@ export function App() {
 
   return (
     <main>
-      <h1>LComp capture</h1>
+      <div className="row">
+        <h1>LComp capture</h1>
+        <button className="link push-right" onClick={() => openReview()}>
+          All passages
+        </button>
+      </div>
 
       <section className="target">
         {target ? (
@@ -279,9 +290,12 @@ export function App() {
       )}
 
       {upload.status === 'done' && (
-        <p className="ok">
-          Uploaded. Passage <code>{upload.passageId}</code>
-        </p>
+        <div className="uploaded">
+          <p className="ok">
+            Uploaded. Passage <code>{upload.passageId}</code>
+          </p>
+          <button onClick={() => openReview(upload.passageId)}>Review questions</button>
+        </div>
       )}
       {upload.status === 'error' && <p className="error">Upload failed: {upload.message}</p>}
     </main>

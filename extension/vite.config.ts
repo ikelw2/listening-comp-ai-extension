@@ -14,6 +14,7 @@ export default defineConfig({
       input: {
         sidepanel: 'sidepanel.html',
         offscreen: 'offscreen.html',
+        review: 'review.html',
         background: 'src/background/index.ts',
       },
       output: {

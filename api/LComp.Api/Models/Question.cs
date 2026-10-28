@@ -43,7 +43,49 @@ public static class CandidateStatus
     public const string Ready = "ready";
     /// <summary>Handed to the reviewer by the next-question endpoint.</summary>
     public const string Shown = "shown";
+    /// <summary>Accepted by the reviewer and copied to the passage's questions.</summary>
+    public const string Accepted = "accepted";
+    /// <summary>Passed over by the reviewer (Regenerate).</summary>
+    public const string Rejected = "rejected";
 }
+
+/// <summary>An accepted item, as stored in the passage's "questions" (PLAN.md "Storage format").</summary>
+/// <param name="AcceptedWarnings">Codes of the soft warnings it was accepted with, including NOT_IN_AUDIO if ticked.</param>
+public sealed record AcceptedQuestion(
+    string Id,
+    string CandidateId,
+    string PointId,
+    string Stem,
+    string Correct,
+    List<Distractor> Distractors,
+    string EvidenceSpan,
+    string ExplanationForLearner,
+    string ItemLevel,
+    string QuestionType,
+    List<string> AcceptedWarnings,
+    string Model,
+    DateTimeOffset Created);
+
+/// <summary>Body of the accept and reject endpoints.</summary>
+public sealed class ReviewDecision
+{
+    /// <summary>The reviewer ticked NOT_IN_AUDIO after listening.</summary>
+    public bool NotInAudio { get; set; }
+}
+
+/// <summary>One row of GET /api/passages.</summary>
+/// <param name="Status">translating, failed, or ready.</param>
+public sealed record PassageSummary(
+    Guid PassageId,
+    DateTimeOffset Created,
+    string? SourceUrl,
+    string Title,
+    string Status,
+    int Paragraphs,
+    string? PassageLevel,
+    int Questions,
+    int RecommendedQuestionCount,
+    decimal CostUsd);
 
 /// <summary>Step C answers. Letters refer to <see cref="Options"/>, the order the validators saw.</summary>
 public sealed record CandidateValidation(

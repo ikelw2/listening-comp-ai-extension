@@ -15,6 +15,9 @@ public interface IPassageStorage
     /// <summary>Full path of one of the passage's files, e.g. FilePath(id, ".mp3").</summary>
     string FilePath(Guid passageId, string suffix);
 
+    /// <summary>Every passage with a recording.</summary>
+    IEnumerable<Guid> ListAll();
+
     /// <summary>Passages that have a recording but no file with this suffix yet, e.g. ListMissing(PassageFiles.Mp3).</summary>
     IEnumerable<Guid> ListMissing(string suffix);
 
@@ -103,6 +106,11 @@ public sealed class FilePassageStorage : IPassageStorage
         await using var file = File.OpenRead(path);
         return await JsonSerializer.DeserializeAsync<CaptureUploadRecord>(file, JsonOptions, ct);
     }
+
+    public IEnumerable<Guid> ListAll() =>
+        Directory.EnumerateFiles(_root, "*" + PassageFiles.Webm)
+            .Select(f => Guid.TryParse(Path.GetFileNameWithoutExtension(f), out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty);
 
     public IEnumerable<Guid> ListMissing(string suffix)
     {

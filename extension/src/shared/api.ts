@@ -1,0 +1,164 @@
+import { API_BASE_URL } from './config';
+
+// Shapes returned by the LComp API. Stored data uses the snake_case names of the passage file.
+
+export interface PassageSummary {
+  passage_id: string;
+  created: string;
+  source_url: string | null;
+  title: string;
+  status: 'translating' | 'failed' | 'ready';
+  paragraphs: number;
+  passage_level: string | null;
+  questions: number;
+  recommended_question_count: number;
+  cost_usd: number;
+}
+
+export interface TestablePoint {
+  id: string;
+  span: string;
+  meaning: string;
+  type: string;
+  explicitness: string;
+  suggested_level: string;
+  translation_note: string | null;
+}
+
+export interface PassageAnalysis {
+  schema_version: string;
+  language: string;
+  passage_level: string;
+  passage_level_reason: string;
+  max_supportable_level: string;
+  recommended_question_count: number;
+  summary_en: string;
+  testable_points: TestablePoint[];
+}
+
+export interface Distractor {
+  text: string;
+  type: string;
+}
+
+export interface ItemIssue {
+  code: string;
+  note: string;
+}
+
+export interface QuestionCandidate {
+  id: string;
+  batch: number;
+  status: string;
+  point_id: string;
+  stem: string;
+  correct: string;
+  distractors: Distractor[];
+  evidence_span: string;
+  explanation_for_learner: string;
+  item_level: string;
+  question_type: string;
+  issues: ItemIssue[];
+  model: string;
+}
+
+export interface AcceptedQuestion {
+  id: string;
+  candidate_id: string;
+  point_id: string;
+  stem: string;
+  correct: string;
+  distractors: Distractor[];
+  evidence_span: string;
+  explanation_for_learner: string;
+  item_level: string;
+  question_type: string;
+  accepted_warnings: string[];
+}
+
+export interface Passage {
+  passage_id: string;
+  language: string;
+  target_modality: 'listening' | 'reading';
+  source_url: string | null;
+  paragraphs: { transcript: string; translation: string }[];
+  analysis: PassageAnalysis | null;
+  questions: AcceptedQuestion[];
+  candidates: QuestionCandidate[];
+  usage: { step: string; cost_usd: number | null }[];
+}
+
+export interface NextCandidate {
+  candidate: QuestionCandidate;
+  best_attempt: boolean;
+  generation_rounds: number;
+}
+
+export interface IssueCode {
+  code: string;
+  tier: 'hard' | 'soft';
+  source: string;
+  user_text: string;
+  soft_for_question_types: string[] | null;
+}
+
+/** An error the API explained (ProblemDetails), or a network failure. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
+  let res: Response;
+  try {
+    // no-store: the passage file is served with a one-second Last-Modified, so a re-read right
+    // after a change could otherwise come back from the browser cache.
+    res = await fetch(`${API_BASE_URL}${path}`, { cache: 'no-store', ...init });
+  } catch {
+    throw new ApiError(`Can't reach the API at ${API_BASE_URL}. Is it running?`, 0);
+  }
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const problem = body as { title?: string; detail?: string } | null;
+    throw new ApiError([problem?.title, problem?.detail].filter(Boolean).join(' ') || `${res.status} ${res.statusText}`, res.status);
+  }
+  return { status: res.status, body: body as T };
+}
+
+function post<T>(path: string, body?: unknown) {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  }).then((r) => r.body);
+}
+
+export const api = {
+  listPassages: () => request<PassageSummary[]>('/api/passages').then((r) => r.body),
+
+  /** The passage, or null while it's still being translated (202). */
+  getPassage: async (id: string) => {
+    const r = await request<Passage>(`/api/passages/${id}`);
+    return r.status === 202 ? null : r.body;
+  },
+
+  issueCodes: () => request<{ codes: IssueCode[] }>('/api/issue-codes').then((r) => r.body.codes),
+
+  analyze: (id: string, targetModality: string) =>
+    post<PassageAnalysis>(`/api/passages/${id}/analysis`, { targetModality }),
+
+  next: (id: string, pointIds: string[]) => post<NextCandidate>(`/api/passages/${id}/candidates/next`, { pointIds }),
+
+  accept: (id: string, candidateId: string, notInAudio: boolean) =>
+    post<AcceptedQuestion>(`/api/passages/${id}/candidates/${candidateId}/accept`, { notInAudio }),
+
+  reject: (id: string, candidateId: string, notInAudio: boolean) =>
+    post<QuestionCandidate>(`/api/passages/${id}/candidates/${candidateId}/reject`, { notInAudio }),
+
+  mp3Url: (id: string) => `${API_BASE_URL}/api/passages/${id}/mp3`,
+};
