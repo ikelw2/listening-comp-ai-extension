@@ -204,10 +204,10 @@ export function App() {
 
           <div className="row">
             <button onClick={() => setConfirming(true)} disabled={upload.status === 'uploading'}>
-              {upload.status === 'uploading' ? 'Uploading…' : 'Upload'}
+              {upload.status === 'uploading' ? 'Uploading…' : 'Upload audio and text'}
             </button>
             <button className="secondary" onClick={() => sendToWorker('discard-recording')}>
-              Discard
+              Discard audio
             </button>
           </div>
         </section>
@@ -250,7 +250,7 @@ export function App() {
               disabled={!text.includes('\n')}
               title="Replace single line breaks with spaces (in the selection, if any). Blank lines between paragraphs stay."
             >
-              Join lines
+              Join YouTube transcript lines
             </button>
             {beforeJoin !== null && (
               <button
