@@ -16,14 +16,19 @@ public sealed class FoundryChat(
     IOptionsMonitor<Dictionary<string, ModelRate>> pricing,
     ILogger<FoundryChat> logger)
 {
-    private static readonly JsonSerializerOptions ResultJson = new(JsonSerializerDefaults.Web);
+    // The JSON schemas use snake_case names, as in PLAN.md.
+    private static readonly JsonSerializerOptions ResultJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = true,
+    };
 
     private OpenAIClient? _client;
 
     public async Task<(T Result, UsageRecord Usage)> CompleteJsonAsync<T>(
         string step,
         string model,
-        string systemPrompt,
+        string? systemPrompt,
         string userContent,
         string schemaName,
         BinaryData jsonSchema,
@@ -38,8 +43,10 @@ public sealed class FoundryChat(
 #pragma warning restore OPENAI001
         };
 
-        ChatCompletion completion = await chat.CompleteChatAsync(
-            [new SystemChatMessage(systemPrompt), new UserChatMessage(userContent)], chatOptions, ct);
+        List<ChatMessage> messages = systemPrompt is null
+            ? [new UserChatMessage(userContent)]
+            : [new SystemChatMessage(systemPrompt), new UserChatMessage(userContent)];
+        ChatCompletion completion = await chat.CompleteChatAsync(messages, chatOptions, ct);
 
         var usage = ToUsage(step, model, completion.Usage);
         logger.LogInformation(

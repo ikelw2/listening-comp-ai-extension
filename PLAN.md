@@ -159,6 +159,8 @@ JSON only, matching schema_A below.
 
 The user sees `passage_level`, `max_supportable_level`, and one checkbox per testable point, all checked by default. Unchecked points are not sent to Step B.
 
+**As built:** `POST /api/passages/{id}/analysis` (optional body `{"targetModality": "reading"}`) fills `Content/prompts/analysis.md`, gets JSON back under a strict schema (schema_A without `schema_version` and `language`, which the code adds), saves it as the passage's `analysis`, and returns it. The code also renumbers points `tp1`… in level order, keeps the question count within 1 to 3, and logs any span not found word for word in the transcript. Running it again replaces the analysis. On a 4,000-character real capture it took 8 seconds and cost $0.008.
+
 ## Step B: Question generation
 
 Step B writes up to 3 candidates in one call from the checked testable points. A rich point may get more than one candidate, here or on a later run. Regenerate shows the next candidate without a new call. The wording favors "pretty good" items over strict rules that cause hard failures.
@@ -462,6 +464,8 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | Step A runs on request (`POST /api/passages/{id}/analysis`), not automatically after translation. | One endpoint per step, as in Phase 1; the modality can be chosen before it runs. |
+| 2026-10-28 | API responses for stored data use the same snake_case names as the files. | One format for the extension to read. |
 | 2026-10-28 | Translation uses the Foundry mini model (`gpt-5.4-mini-1232`), all paragraphs in one call. | One call per passage; about $0.001 for a short passage. Answers the open question on translation service. |
 | 2026-10-28 | Foundry is called through the OpenAI .NET SDK at the resource's `/openai/v1/` endpoint; the key lives in .NET user secrets locally. | The stable Azure wrapper package is out of date; the key never enters the repo. |
 | 2026-10-28 | The passage file gains a `usage` list: tokens and cost of every model call. | "Save the cost with the passage" (Cost estimate). |

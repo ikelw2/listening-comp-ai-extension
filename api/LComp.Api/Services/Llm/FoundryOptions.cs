@@ -13,6 +13,9 @@ public sealed class FoundryOptions
     /// <summary>Deployment used to translate paragraphs (PLAN.md Step 0.7).</summary>
     public string TranslationModel { get; set; } = "";
 
+    /// <summary>Deployment used for Step A, passage analysis. Empty means TranslationModel.</summary>
+    public string AnalysisModel { get; set; } = "";
+
     /// <summary>low, medium, or high. Reasoning tokens are billed as output, so PLAN.md says keep it low.</summary>
     public string ReasoningEffort { get; set; } = "low";
 }

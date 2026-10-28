@@ -1,5 +1,6 @@
 using LComp.Api.Models;
 using LComp.Api.Services;
+using LComp.Api.Services.Llm;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
@@ -85,6 +86,59 @@ public sealed class PassagesController(
             passageId, audio.Length, record.Text?.Length ?? 0, record.SourceUrl);
 
         return StatusCode(StatusCodes.Status201Created, new CaptureUploadResponse(passageId, audioFile, audio.Length));
+    }
+
+    /// <summary>
+    /// Step A: analyzes the passage (levels, question count, summary, testable points), saves the
+    /// result as the passage's "analysis", and returns it. Running it again replaces the analysis.
+    /// </summary>
+    [HttpPost("{id:guid}/analysis")]
+    [ProducesResponseType<PassageAnalysis>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> Analyze(
+        Guid id,
+        [FromBody] AnalysisRequest? request,
+        [FromServices] PassageAnalyzer analyzer,
+        CancellationToken ct)
+    {
+        var passage = await storage.ReadPassageAsync(id, ct);
+        if (passage is null)
+        {
+            return System.IO.File.Exists(storage.FilePath(id, PassageFiles.Webm))
+                ? Problem(title: "The passage is still being translated. Try again shortly.", statusCode: StatusCodes.Status409Conflict)
+                : Problem(title: "No such passage.", statusCode: StatusCodes.Status404NotFound);
+        }
+        if (passage.Paragraphs.Count == 0)
+        {
+            return Problem(title: "The passage has no text to analyze.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var modality = request?.TargetModality ?? passage.TargetModality;
+        PassageAnalysis analysis;
+        UsageRecord usage;
+        try
+        {
+            // The model call runs outside the passage lock; only the save takes it.
+            (analysis, usage) = await analyzer.AnalyzeAsync(passage, modality, ct);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ClientModel.ClientResultException)
+        {
+            logger.LogError(ex, "Step A failed for passage {PassageId}", id);
+            return Problem(title: "Analysis failed.", detail: ex.Message, statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        await storage.UpdatePassageAsync(id, p =>
+        {
+            p.TargetModality = modality;
+            p.Analysis = analysis;
+            p.Usage.Add(usage);
+            return Task.CompletedTask;
+        }, ct);
+
+        // Same snake_case names as the stored passage file (schema_A).
+        return new JsonResult(analysis, FilePassageStorage.PassageJson);
     }
 
     /// <summary>

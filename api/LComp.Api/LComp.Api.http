@@ -30,6 +30,14 @@ GET {{LComp.Api_HostAddress}}/api/passages/{{passageId}}
 
 ###
 
+# Step A: analyze the passage (levels, testable points). Body is optional.
+POST {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/analysis
+Content-Type: application/json
+
+{ "targetModality": "listening" }
+
+###
+
 # Step 0.8: the converted MP3 (202 while converting).
 GET {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/mp3
 

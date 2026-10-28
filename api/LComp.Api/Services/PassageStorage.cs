@@ -20,6 +20,11 @@ public interface IPassageStorage
 
     /// <summary>Writes {id}.json (PLAN.md "Storage format"), replacing it whole.</summary>
     Task SavePassageAsync(PassageDocument passage, CancellationToken ct);
+
+    Task<PassageDocument?> ReadPassageAsync(Guid passageId, CancellationToken ct);
+
+    /// <summary>Read, change, and save {id}.json as one step, so concurrent requests can't overwrite each other.</summary>
+    Task<PassageDocument> UpdatePassageAsync(Guid passageId, Func<PassageDocument, Task> change, CancellationToken ct);
 }
 
 public static class PassageFiles
@@ -52,6 +57,10 @@ public sealed class FilePassageStorage : IPassageStorage
     };
 
     private readonly string _root;
+
+    // One writer at a time across passages: simple, and updates are rare and quick.
+    // Callers make model calls before updating, not inside the change.
+    private readonly SemaphoreSlim _passageLock = new(1, 1);
 
     public FilePassageStorage(IOptions<StorageOptions> options, IHostEnvironment env)
     {
@@ -103,6 +112,31 @@ public sealed class FilePassageStorage : IPassageStorage
             {
                 yield return id;
             }
+        }
+    }
+
+    public async Task<PassageDocument?> ReadPassageAsync(Guid passageId, CancellationToken ct)
+    {
+        var path = FilePath(passageId, PassageFiles.Passage);
+        if (!File.Exists(path)) return null;
+        await using var file = File.OpenRead(path);
+        return await JsonSerializer.DeserializeAsync<PassageDocument>(file, PassageJson, ct);
+    }
+
+    public async Task<PassageDocument> UpdatePassageAsync(Guid passageId, Func<PassageDocument, Task> change, CancellationToken ct)
+    {
+        await _passageLock.WaitAsync(ct);
+        try
+        {
+            var passage = await ReadPassageAsync(passageId, ct)
+                ?? throw new FileNotFoundException($"{passageId:D}{PassageFiles.Passage} doesn't exist yet.");
+            await change(passage);
+            await SavePassageAsync(passage, ct);
+            return passage;
+        }
+        finally
+        {
+            _passageLock.Release();
         }
     }
 

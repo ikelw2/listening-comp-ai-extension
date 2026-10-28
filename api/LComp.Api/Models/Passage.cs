@@ -17,7 +17,7 @@ public sealed class PassageDocument
     public List<ParagraphPair> Paragraphs { get; set; } = [];
 
     /// <summary>Step A output; null until analysis runs.</summary>
-    public JsonElement? Analysis { get; set; }
+    public PassageAnalysis? Analysis { get; set; }
 
     public List<JsonElement> Questions { get; set; } = [];
 

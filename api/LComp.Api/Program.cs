@@ -15,6 +15,7 @@ builder.Services.Configure<Dictionary<string, ModelRate>>(builder.Configuration.
 builder.Services.AddSingleton<ContentFiles>();
 builder.Services.AddSingleton<FoundryChat>();
 builder.Services.AddSingleton<Translator>();
+builder.Services.AddSingleton<PassageAnalyzer>();
 builder.Services.AddSingleton<PassagePreparationQueue>();
 builder.Services.AddHostedService<PassagePreparationService>();
 
