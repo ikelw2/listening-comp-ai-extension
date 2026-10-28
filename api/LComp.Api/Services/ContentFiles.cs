@@ -13,13 +13,26 @@ public sealed record LanguageProfile(
     string DistractorNotes,
     string ExamplesFile);
 
-/// <summary>Reads the prompt templates and language profiles kept under Content/.</summary>
+public sealed record LevelGuide(string Scale, string Version, List<LevelGuideRow> Rows);
+
+public sealed record LevelGuideRow(List<string> Levels, string Tests, string QuestionTypes);
+
+public sealed record DistractorTypeList(string Version, List<DistractorType> Types);
+
+public sealed record DistractorType(string Type, string Description, string SuitsLevels);
+
+public sealed record ExampleList(string Version, List<ExampleItem> Examples);
+
+public sealed record ExampleItem(string SourceId, string Context, string Stem, string Correct, List<string> Distractors);
+
+/// <summary>Reads the prompt templates, language profiles, and registries kept under Content/.</summary>
 public sealed class ContentFiles(IHostEnvironment env)
 {
     private static readonly JsonSerializerOptions SnakeCase = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     private readonly ConcurrentDictionary<string, string> _prompts = new();
     private readonly ConcurrentDictionary<string, LanguageProfile> _languages = new();
+    private readonly ConcurrentDictionary<string, object> _files = new();
 
     private string Root => Path.Combine(env.ContentRootPath, "Content");
 
@@ -36,6 +49,22 @@ public sealed class ContentFiles(IHostEnvironment env)
         }
         return text;
     }
+
+    /// <summary>Content/level_guide.json (PLAN.md "Level guide").</summary>
+    public LevelGuide LevelGuide() => Json<LevelGuide>("level_guide.json");
+
+    /// <summary>Content/distractor_types.json (PLAN.md "Distractor guide").</summary>
+    public DistractorTypeList DistractorTypes() => Json<DistractorTypeList>("distractor_types.json");
+
+    /// <summary>The language's approved example items, from its profile's examples_file; empty if there is none.</summary>
+    public List<ExampleItem> Examples(LanguageProfile language) =>
+        File.Exists(Path.Combine(Root, language.ExamplesFile))
+            ? Json<ExampleList>(language.ExamplesFile).Examples
+            : [];
+
+    private T Json<T>(string relativePath) where T : class => (T)_files.GetOrAdd(relativePath, p =>
+        JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(Root, p)), SnakeCase)
+            ?? throw new InvalidOperationException($"Content/{p} is empty."));
 
     public LanguageProfile Language(string code) => _languages.GetOrAdd(code, c =>
     {

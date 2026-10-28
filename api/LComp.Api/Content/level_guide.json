@@ -1,0 +1,11 @@
+{
+  "scale": "ILR",
+  "version": "1.0",
+  "rows": [
+    { "levels": ["1", "1+"], "tests": "Isolated, explicitly stated facts", "question_types": "Numbers, names, places, simple sequence" },
+    { "levels": ["2"], "tests": "Explicit facts and the main idea of factual reporting", "question_types": "Main idea; who, what, when, where; stated cause and effect" },
+    { "levels": ["2+"], "tests": "Inference from several stated details", "question_types": "Speaker's purpose; main point versus support; implied conclusion" },
+    { "levels": ["3"], "tests": "Meaning that is implied rather than stated", "question_types": "Attitude, tone, irony, idioms, hedging, hypotheticals, cultural references" },
+    { "levels": ["3+", "4"], "tests": "Subtle intent and rhetorical strategy", "question_types": "Shifts in register; deliberately obscured intent; persuasive technique" }
+  ]
+}

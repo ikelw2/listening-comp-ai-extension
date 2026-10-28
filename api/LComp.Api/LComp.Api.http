@@ -38,6 +38,14 @@ Content-Type: application/json
 
 ###
 
+# Step B: write candidate questions from the checked points. Body is optional (all points, 3 items).
+POST {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/candidates
+Content-Type: application/json
+
+{ "pointIds": ["tp1", "tp5"], "count": 3 }
+
+###
+
 # Step 0.8: the converted MP3 (202 while converting).
 GET {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/mp3
 

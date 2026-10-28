@@ -1,0 +1,21 @@
+{
+  "version": "1.0",
+  "types": [
+    { "type": "wrong_number_time", "description": "changes a number, date, time, or quantity", "suits_levels": "1 to 2" },
+    { "type": "wrong_attribution", "description": "gives a detail to the wrong person, place, or group", "suits_levels": "1 to 2+" },
+    { "type": "sequence_error", "description": "puts events in the wrong order", "suits_levels": "1+ to 2" },
+    { "type": "true_but_irrelevant", "description": "is true per the passage but doesn't answer the question", "suits_levels": "2 to 3" },
+    { "type": "narrowing", "description": "covers only part of the main idea", "suits_levels": "2 to 2+" },
+    { "type": "overgeneralization", "description": "turns a limited claim into an absolute one", "suits_levels": "2 to 3" },
+    { "type": "negation_flip", "description": "misses or adds a negation", "suits_levels": "2 to 3" },
+    { "type": "cause_effect_reversal", "description": "swaps cause and effect", "suits_levels": "2 to 2+" },
+    { "type": "outside_knowledge", "description": "sounds right from general knowledge but isn't stated", "suits_levels": "2 to 3" },
+    { "type": "topic_word_overlap", "description": "mentions words the learner will recognize, in a wrong claim", "suits_levels": "1+ to 2+" },
+    { "type": "hypothetical_as_fact", "description": "treats a possibility or condition as something that happened", "suits_levels": "2+ to 3" },
+    { "type": "reported_vs_own_view", "description": "confuses a view the speaker reports with the speaker's own", "suits_levels": "2+ to 3" },
+    { "type": "opposite_stance", "description": "reverses the speaker's attitude or opinion", "suits_levels": "2+ to 3+" },
+    { "type": "literal_idiom", "description": "takes an idiom or figure of speech literally", "suits_levels": "3 to 3+" },
+    { "type": "tone_misread", "description": "takes irony, sarcasm, or politeness at face value", "suits_levels": "3 to 3+" },
+    { "type": "invented", "description": "plausible in relation to the passage, but not built on any type above (allowed when the passage doesn't support three strong distractors)", "suits_levels": "any" }
+  ]
+}

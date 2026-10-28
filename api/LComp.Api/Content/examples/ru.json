@@ -1,0 +1,48 @@
+{
+  "version": "1.0",
+  "note": "Approved items from samples/approved_sample_questions. The Step B prompt uses the first few; order them best first. Fields follow the Step B item format where known.",
+  "examples": [
+    {
+      "source_id": "20221212",
+      "context": "TV report on two welders: an underwater welder who loves the risk of his job, and a man who welds sculptures as a hobby.",
+      "stem": "What do the two individuals have in common?",
+      "correct": "found passion for an activity",
+      "distractors": ["interest in steampunk", "their psychology of overcoming risk", "did something for a close friend"]
+    },
+    {
+      "source_id": "20221221",
+      "context": "News report: someone professionally sawed down a blue spruce in Riga but left it; residents suspect the neighboring parking lot; the city will inspect the site and check whether a felling permit was needed.",
+      "stem": "What is most likely to happen in the future?",
+      "correct": "Investigate rules for cutting down trees",
+      "distractors": ["Interview of professional lumber workers", "Criminal referral of parking lot administrator Lantrax", "Riga Department of Public Works removes the tree"]
+    },
+    {
+      "source_id": "20230106",
+      "context": "News report: the Supreme Court upheld the conviction of Jurmala's mayor for falsifying a business-trip order to cover an unjustified absence; he says he never faked anything but cannot challenge the decision.",
+      "stem": "What does the report imply about Gatis Truksnis?",
+      "correct": "He lied to his employer",
+      "distractors": ["He will not resign", "He was paid for someone else's trip", "He went on an unauthorized business trip"]
+    },
+    {
+      "source_id": "20221212",
+      "context": "Same welding report; a hobbyist first welded scraps \"ради забавы\" before designing pieces carefully.",
+      "stem": "At 1:37 what is meant by the phrase ради забавы?",
+      "correct": "for fun",
+      "distractors": ["to renew", "to remember", "to forget"]
+    },
+    {
+      "source_id": "20230106",
+      "context": "Same Jurmala mayor report.",
+      "stem": "Select the most accurate statement.",
+      "correct": "He appealed the case",
+      "distractors": ["He pleaded guilty", "He will lose his position in parliament", "His co-conspirator testified against him"]
+    },
+    {
+      "source_id": "20221221",
+      "context": "Same Riga spruce report.",
+      "stem": "Select the most accurate statement.",
+      "correct": "The tree had enemies",
+      "distractors": ["Someone felled a tree to sell wood", "Wind blew over a tree", "A train knocked over a tree"]
+    }
+  ]
+}

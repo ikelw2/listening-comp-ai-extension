@@ -21,6 +21,9 @@ public sealed class PassageDocument
 
     public List<JsonElement> Questions { get; set; } = [];
 
+    /// <summary>Step B items not yet accepted, with their status and issues. Export leaves these out.</summary>
+    public List<QuestionCandidate> Candidates { get; set; } = [];
+
     /// <summary>Token use and cost of every model call made for this passage.</summary>
     public List<UsageRecord> Usage { get; set; } = [];
 

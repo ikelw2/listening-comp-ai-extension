@@ -142,6 +142,67 @@ public sealed class PassagesController(
     }
 
     /// <summary>
+    /// Step B: writes up to 3 candidate items from the checked testable points and adds them to the
+    /// passage's "candidates". Items that fail the code checks are kept with status "failed" and a
+    /// MALFORMED issue. Returns the new candidates.
+    /// </summary>
+    [HttpPost("{id:guid}/candidates")]
+    [ProducesResponseType<List<QuestionCandidate>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> GenerateCandidates(
+        Guid id,
+        [FromBody] GenerationRequest? request,
+        [FromServices] QuestionGenerator generator,
+        CancellationToken ct)
+    {
+        var passage = await storage.ReadPassageAsync(id, ct);
+        if (passage is null)
+        {
+            return System.IO.File.Exists(storage.FilePath(id, PassageFiles.Webm))
+                ? Problem(title: "The passage is still being translated. Try again shortly.", statusCode: StatusCodes.Status409Conflict)
+                : Problem(title: "No such passage.", statusCode: StatusCodes.Status404NotFound);
+        }
+        if (passage.Analysis is null)
+        {
+            return Problem(title: "Run Step A first: POST /api/passages/{id}/analysis.", statusCode: StatusCodes.Status409Conflict);
+        }
+        var unknown = request?.PointIds?.Except(passage.Analysis.TestablePoints.Select(p => p.Id)).ToList() ?? [];
+        if (unknown.Count > 0)
+        {
+            return Problem(title: $"Unknown testable points: {string.Join(", ", unknown)}.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        List<QuestionCandidate> candidates;
+        UsageRecord usage;
+        try
+        {
+            (candidates, usage) = await generator.GenerateAsync(passage, request?.PointIds, request?.Count ?? 3, ct);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ClientModel.ClientResultException)
+        {
+            logger.LogError(ex, "Step B failed for passage {PassageId}", id);
+            return Problem(title: "Question generation failed.", detail: ex.Message, statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        await storage.UpdatePassageAsync(id, p =>
+        {
+            // Ids were numbered from the copy read before the model call; renumber if another batch landed meanwhile.
+            var next = p.Candidates.Count + 1;
+            foreach (var c in candidates) c.Id = $"c{next++}";
+            p.Candidates.AddRange(candidates);
+            p.Usage.Add(usage);
+            return Task.CompletedTask;
+        }, ct);
+
+        logger.LogInformation(
+            "Step B for passage {PassageId}: {Count} candidates, {Failed} malformed",
+            id, candidates.Count, candidates.Count(c => c.Status == CandidateStatus.Failed));
+        return new JsonResult(candidates, FilePassageStorage.PassageJson);
+    }
+
+    /// <summary>
     /// The passage working copy {id}.json: paragraphs with translations (Steps 0.6–0.7), then
     /// analysis and questions as later steps add them. 202 while it's still being prepared.
     /// </summary>

@@ -16,6 +16,7 @@ builder.Services.AddSingleton<ContentFiles>();
 builder.Services.AddSingleton<FoundryChat>();
 builder.Services.AddSingleton<Translator>();
 builder.Services.AddSingleton<PassageAnalyzer>();
+builder.Services.AddSingleton<QuestionGenerator>();
 builder.Services.AddSingleton<PassagePreparationQueue>();
 builder.Services.AddHostedService<PassagePreparationService>();
 

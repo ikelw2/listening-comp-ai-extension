@@ -221,6 +221,8 @@ A JSON array of items, each:
 
 `explanation_for_learner` costs only a few dozen output tokens per item. It is stored with the item and shown only when someone asks for it.
 
+**As built:** `POST /api/passages/{id}/candidates` (optional body `{"pointIds": ["tp1", "tp5"], "count": 3}`; default all points, 3 items) fills `Content/prompts/generation.md` with the checked points, the level-guide rows for their levels, `Content/distractor_types.json`, the language's distractor notes, and the first 3 items of `Content/examples/ru.json` (taken from your approved sample lessons). Each item aims at its point's suggested level, capped at the passage's `max_supportable_level`, instead of one target level per call. The model answers under a strict schema (distractor types and levels are enums). Code then checks for `MALFORMED` (exactly 3 distractors, no empty or duplicate options, no "all/none of the above", a known `point_id`); failures are kept with status `failed`. New items join the passage's `candidates` list as batch N, ids `c1`, `c2`, …. On the test passages a call took 5 to 6 seconds and cost under $0.007.
+
 ## Step C: Validation
 
 Step C makes two calls per batch of candidates, and never shows the validator the answer key. Your code compares the validator's choices with the keys.
@@ -360,6 +362,7 @@ Each passage is exactly one JSON file containing all of its questions, which mat
   "audio_file": "3f2b8c1e-7a4d-4e9b-9c61-2d5f0a8e4b17.mp3",
   "paragraphs": [{ "transcript": "", "translation": "" }],
   "analysis": { "...": "schema_A output" },
+  "candidates": [{ "id": "c1", "batch": 1, "status": "pending | failed", "point_id": "tp1", "...": "Step B item fields", "issues": [{ "code": "", "note": "" }], "model": "", "created": "" }],
   "usage": [{ "step": "translate", "model": "", "input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0, "cost_usd": 0, "at": "" }],
   "questions": [
     {
@@ -381,6 +384,7 @@ Each passage is exactly one JSON file containing all of its questions, which mat
 
 - **Audio:** the file is referenced by name and kept next to the JSON. For a truly single-file share, the audio could be embedded as base64 inside the JSON, at about a third more in size.
 - **Accepting questions:** accepting a question appends it to `questions`. Regenerating replaces only that entry.
+- **Candidates:** Step B items not yet accepted live in `candidates`, with their status and issue codes. Export leaves them out.
 - **Hand-edited files:** if someone edits and breaks a file, the app checks it against the schema on load. It names the broken field rather than crashing.
 - **Answer order:** answers are stored unshuffled, and the player shuffles them each time a question is shown.
 
@@ -464,6 +468,10 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | Step B candidates are stored in the passage file under `candidates`; export strips them. | One file per passage; chosen over a separate candidates file. |
+| 2026-10-28 | Each Step B item aims at its testable point's suggested level, capped at `max_supportable_level`. | The user picks points, not a level; replaces the single `target_item_level`. |
+| 2026-10-28 | Step B examples come from the approved sample lessons (`Content/examples/ru.json`, best first; the prompt uses 3). | Real accepted items in the house style. |
+| 2026-10-28 | Distractor list gains an `invented` type. | The prompt allows invented distractors, and every distractor is tagged. |
 | 2026-10-28 | Step A runs on request (`POST /api/passages/{id}/analysis`), not automatically after translation. | One endpoint per step, as in Phase 1; the modality can be chosen before it runs. |
 | 2026-10-28 | API responses for stored data use the same snake_case names as the files. | One format for the extension to read. |
 | 2026-10-28 | Translation uses the Foundry mini model (`gpt-5.4-mini-1232`), all paragraphs in one call. | One call per passage; about $0.001 for a short passage. Answers the open question on translation service. |
