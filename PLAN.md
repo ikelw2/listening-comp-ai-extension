@@ -276,7 +276,7 @@ The codes live in one file, `issue_codes.json`, which the validator prompt and t
 | Code | Tier | Source | What the user sees |
 | --- | --- | --- | --- |
 | `MULTIPLE_CORRECT` | Hard | Validator | More than one answer can be defended. |
-| `ANSWERABLE_WITHOUT_PASSAGE` | Hard | Validator (C1) | The question can be answered without the passage. |
+| `ANSWERABLE_WITHOUT_PASSAGE` | Hard (soft for idiom items) | Validator (C1) | The question can be answered without the passage. |
 | `UNSUPPORTED_ANSWER` | Hard | Code | The validator chose a different answer than the key. |
 | `MALFORMED` | Hard | Code | The item is incomplete or broken. |
 | `STEM_GIVES_AWAY_ANSWER` | Soft | Validator | The question translates the phrase being tested. |
@@ -474,6 +474,7 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | `ANSWERABLE_WITHOUT_PASSAGE` is a soft warning for idiom items (the item's question type or its point's type is `idiom`), set by `soft_for_question_types` in `issue_codes.json`. | The blind validator knows Russian, so items on what a word or idiom means always "pass" without the passage; for a learner, that is the point. English idiom-type stems that are guessable also become soft, so the warning stays visible in review. |
 | 2026-10-28 | C1 runs one call per item, not one batched call (`Foundry:BlindCheckSeparately`). | Batched, the other items' stems and options leaked the passage; every test item failed. Costs about $0.0006 per item. |
 | 2026-10-28 | The next-question endpoint holds the retry rules: skip hard failures, at most 3 Step B calls per request, then the best attempt. | Puts PLAN.md's handling rules in code, ready for the review screen. |
 | 2026-10-28 | Step B candidates are stored in the passage file under `candidates`; export strips them. | One file per passage; chosen over a separate candidates file. |
@@ -514,7 +515,7 @@ Newest first. Add a row whenever a choice is made or reversed.
 - [x] **Translation service:** Foundry mini model (`gpt-5.4-mini-1232`), decided 2026-10-28. Compare with Azure Translator later if quality is a problem.
 - [ ] **Paragraphs:** should the user be able to merge or split the page's paragraphs before generation?
 - [ ] **Step B model:** run the same 3 Russian passages on GPT-5.4 mini and GPT-5.4, then compare quality against cost.
-- [ ] **C1 and language items:** the blind validator knows Russian, so any item that quotes a Russian word or idiom (like the approved "ради забавы" sample) fails `ANSWERABLE_WITHOUT_PASSAGE`. Exempt idiom-type items from C1, make that failure soft for them, or keep it?
+- [x] **C1 and language items:** decided 2026-10-28: `ANSWERABLE_WITHOUT_PASSAGE` is soft for idiom items (see the decisions log).
 - [ ] **Before any paid release:** source rights, user accounts, and per-user cost limits.
 
 ## Later ideas

@@ -41,7 +41,6 @@ public sealed class ItemValidator(
         if (candidates.Count == 0) return [];
 
         var registry = content.IssueCodes().Codes.Where(c => c.Active).ToList();
-        var hardCodes = registry.Where(c => c.Tier == "hard").Select(c => c.Code).ToHashSet();
         var critiqueCodes = registry.Where(c => c.Source == "validator").ToList();
         var language = content.Language(passage.Language);
 
@@ -121,10 +120,20 @@ public sealed class ItemValidator(
             {
                 if (c.Issues.All(i => i.Code != issue.Code)) c.Issues.Add(issue);
             }
-            c.Status = c.Issues.Any(i => hardCodes.Contains(i.Code)) ? CandidateStatus.Failed : CandidateStatus.Ready;
+            var types = QuestionTypes(passage, c);
+            c.Status = c.Issues.Any(i => registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(types) ?? false)
+                ? CandidateStatus.Failed
+                : CandidateStatus.Ready;
         }
 
         return [.. blindRuns.Select(r => r.Usage), critiqueUsage];
+    }
+
+    /// <summary>The item's own question type and its testable point's type, e.g. "idiom".</summary>
+    public static IReadOnlyList<string> QuestionTypes(PassageDocument passage, QuestionCandidate c)
+    {
+        var pointType = passage.Analysis?.TestablePoints.FirstOrDefault(p => p.Id == c.PointId)?.Type;
+        return pointType is null ? [c.QuestionType] : [c.QuestionType, pointType];
     }
 
     private static string Option(List<string> opts, string letter)

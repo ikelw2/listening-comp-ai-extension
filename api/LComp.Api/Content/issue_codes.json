@@ -19,6 +19,7 @@
       "user_text": "The question can be answered without the passage.",
       "checkbox_label": "Make the passage necessary",
       "regen_hint": "Test something specific to this passage that general knowledge or common sense cannot guess.",
+      "soft_for_question_types": ["idiom"],
       "active": true
     },
     {

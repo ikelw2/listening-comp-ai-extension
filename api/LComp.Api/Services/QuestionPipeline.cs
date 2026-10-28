@@ -99,12 +99,14 @@ public sealed class QuestionPipeline(
         }
 
         // Nothing passed. Show the failed item with the fewest hard problems, never a broken one.
-        var hard = content.IssueCodes().Codes.Where(c => c.Tier == "hard").Select(c => c.Code).ToHashSet();
-        var all = (await ReadAsync(id, ct)).Candidates;
-        var best = all
+        var registry = content.IssueCodes().Codes;
+        var final = await ReadAsync(id, ct);
+        int HardCount(QuestionCandidate c) => c.Issues.Count(i =>
+            registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(ItemValidator.QuestionTypes(final, c)) ?? false);
+        var best = final.Candidates
             .Where(c => c.Status == CandidateStatus.Failed && c.Validation is not null && InPoints(c, pointIds))
             .Where(c => c.Issues.All(i => i.Code != "MALFORMED"))
-            .OrderBy(c => c.Issues.Count(i => hard.Contains(i.Code)))
+            .OrderBy(HardCount)
             .ThenBy(c => c.Issues.Count)
             .FirstOrDefault()
             ?? throw new InvalidOperationException($"No usable question after {rounds} rounds of generation.");
