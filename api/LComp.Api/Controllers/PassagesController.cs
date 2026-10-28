@@ -9,6 +9,7 @@ namespace LComp.Api.Controllers;
 [Route("api/passages")]
 public sealed class PassagesController(
     IPassageStorage storage,
+    Mp3ConversionQueue mp3Queue,
     IOptions<StorageOptions> storageOptions,
     ILogger<PassagesController> logger) : ControllerBase
 {
@@ -75,11 +76,46 @@ public sealed class PassagesController(
         {
             await storage.SaveUploadAsync(passageId, stream, record, ct);
         }
+        mp3Queue.Enqueue(passageId);
 
         logger.LogInformation(
             "Saved passage {PassageId}: {AudioBytes} bytes of audio, {TextChars} chars of text, from {SourceUrl}",
             passageId, audio.Length, record.Text?.Length ?? 0, record.SourceUrl);
 
         return StatusCode(StatusCodes.Status201Created, new CaptureUploadResponse(passageId, audioFile, audio.Length));
+    }
+
+    /// <summary>
+    /// The passage's MP3 (Step 0.8), cropped if a crop was given. 202 while it's still
+    /// being converted, so export can wait for it.
+    /// </summary>
+    [HttpGet("{id:guid}/mp3")]
+    [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK, "audio/mpeg")]
+    [ProducesResponseType<Mp3StatusResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public IActionResult GetMp3(Guid id)
+    {
+        var mp3 = storage.FilePath(id, PassageFiles.Mp3);
+        if (System.IO.File.Exists(mp3))
+        {
+            return PhysicalFile(mp3, "audio/mpeg", $"{id:D}.mp3", enableRangeProcessing: true);
+        }
+
+        var error = storage.FilePath(id, PassageFiles.Mp3Error);
+        if (System.IO.File.Exists(error))
+        {
+            return Problem(
+                title: "MP3 conversion failed. Restart the API to retry.",
+                detail: System.IO.File.ReadAllText(error),
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        if (System.IO.File.Exists(storage.FilePath(id, PassageFiles.Webm)))
+        {
+            return Accepted(new Mp3StatusResponse("pending"));
+        }
+
+        return Problem(title: "No such passage.", statusCode: StatusCodes.Status404NotFound);
     }
 }

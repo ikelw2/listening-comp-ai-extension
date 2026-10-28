@@ -22,3 +22,9 @@ Content-Type: audio/webm
 --lcomp--
 
 ###
+
+# Step 0.8: the converted MP3 (202 while converting). Paste a passageId from an upload.
+@passageId = 00000000-0000-0000-0000-000000000000
+GET {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/mp3
+
+###

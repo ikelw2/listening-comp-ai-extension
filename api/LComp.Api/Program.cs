@@ -5,6 +5,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
 builder.Services.AddSingleton<IPassageStorage, FilePassageStorage>();
 
+builder.Services.Configure<AudioOptions>(builder.Configuration.GetSection(AudioOptions.SectionName));
+builder.Services.AddSingleton<Mp3ConversionQueue>();
+builder.Services.AddHostedService<Mp3ConversionService>();
+
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();

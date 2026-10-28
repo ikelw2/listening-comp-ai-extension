@@ -37,6 +37,8 @@ public sealed class CaptureUploadRequest
 
 public sealed record CaptureUploadResponse(Guid PassageId, string AudioFile, long AudioBytes);
 
+public sealed record Mp3StatusResponse(string Status);
+
 /// <summary>Written next to {id}.webm as {id}.upload.json; the raw input for paragraph splitting and translation.</summary>
 public sealed record CaptureUploadRecord(
     Guid PassageId,

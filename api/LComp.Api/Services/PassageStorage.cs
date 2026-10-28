@@ -10,6 +10,23 @@ public interface IPassageStorage
 {
     /// <summary>Saves {id}.webm and {id}.upload.json for a new passage.</summary>
     Task SaveUploadAsync(Guid passageId, Stream audio, CaptureUploadRecord record, CancellationToken ct);
+
+    Task<CaptureUploadRecord?> ReadUploadAsync(Guid passageId, CancellationToken ct);
+
+    /// <summary>Full path of one of the passage's files, e.g. FilePath(id, ".mp3").</summary>
+    string FilePath(Guid passageId, string suffix);
+
+    /// <summary>Passages that have a recording but no MP3 yet.</summary>
+    IEnumerable<Guid> ListWithoutMp3();
+}
+
+public static class PassageFiles
+{
+    public const string Webm = ".webm";
+    public const string Upload = ".upload.json";
+    public const string Mp3 = ".mp3";
+    /// <summary>Written instead of the MP3 when ffmpeg fails; holds the error.</summary>
+    public const string Mp3Error = ".mp3.error.txt";
 }
 
 public sealed class FilePassageStorage : IPassageStorage
@@ -29,11 +46,12 @@ public sealed class FilePassageStorage : IPassageStorage
         Directory.CreateDirectory(_root);
     }
 
+    public string FilePath(Guid passageId, string suffix) => Path.Combine(_root, $"{passageId:D}{suffix}");
+
     public async Task SaveUploadAsync(Guid passageId, Stream audio, CaptureUploadRecord record, CancellationToken ct)
     {
-        var id = passageId.ToString("D");
-        var audioPath = Path.Combine(_root, $"{id}.webm");
-        var recordPath = Path.Combine(_root, $"{id}.upload.json");
+        var audioPath = FilePath(passageId, PassageFiles.Webm);
+        var recordPath = FilePath(passageId, PassageFiles.Upload);
 
         try
         {
@@ -53,6 +71,25 @@ public sealed class FilePassageStorage : IPassageStorage
             File.Delete(audioPath);
             File.Delete(recordPath);
             throw;
+        }
+    }
+
+    public async Task<CaptureUploadRecord?> ReadUploadAsync(Guid passageId, CancellationToken ct)
+    {
+        var path = FilePath(passageId, PassageFiles.Upload);
+        if (!File.Exists(path)) return null;
+        await using var file = File.OpenRead(path);
+        return await JsonSerializer.DeserializeAsync<CaptureUploadRecord>(file, JsonOptions, ct);
+    }
+
+    public IEnumerable<Guid> ListWithoutMp3()
+    {
+        foreach (var webm in Directory.EnumerateFiles(_root, "*" + PassageFiles.Webm))
+        {
+            if (Guid.TryParse(Path.GetFileNameWithoutExtension(webm), out var id) && !File.Exists(FilePath(id, PassageFiles.Mp3)))
+            {
+                yield return id;
+            }
         }
     }
 }

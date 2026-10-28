@@ -87,7 +87,7 @@ A small Manifest V3 extension for Chrome and Edge collects both inputs from the 
 5. **Upload.** Send the text, the WebM, and the crop range (`cropStartMs`, `cropEndMs`) to the ASP.NET Core API as `multipart/form-data`. The server creates the passage GUID and saves the uncut `{id}.webm` plus `{id}.upload.json` with the text, source URL, and crop range.
 6. **Split into paragraphs** using the page's own paragraph breaks. This gives the paragraph pairs the player expects.
 7. **Translate per paragraph,** so transcript and translation stay aligned.
-8. **Convert to MP3 in the background.** A hosted `BackgroundService` runs ffmpeg (for example through FFMpegCore) to write `{id}.mp3`, keeping only the crop range when one was given. Export waits until it exists.
+8. **Convert to MP3 in the background.** A hosted `BackgroundService` runs ffmpeg to write `{id}.mp3` (128 kbps CBR), keeping only the crop range when one was given. `GET /api/passages/{id}/mp3` returns the file, or 202 while it's still converting, so export can wait for it. A failed conversion writes `{id}.mp3.error.txt`; restarting the API retries every recording that has no MP3.
 9. **Continue to Step A** with the paragraphs joined into one text.
 
 **Manifest permissions:**
@@ -461,6 +461,7 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | ffmpeg is called directly as a process (path in `Audio:FfmpegPath`), not through FFMpegCore. | One command line, no extra package; errors come straight from ffmpeg. |
 | 2026-10-28 | Article text is read by a small built-in extractor (`extension/src/content/extractArticle.ts`) run with `chrome.scripting`, not a readability library. | It must be one self-contained function to inject; it gave clean text on RIA, Lenta, and Meduza. Swap in a library if pages start failing. |
 | 2026-10-27 | Crop is picked in the side panel and applied by ffmpeg during MP3 conversion; the WebM stays uncut. | No browser re-encoding or new dependency, and the original is kept for re-cropping. |
 | 2026-10-27 | Recordings can run up to 5 minutes, with a live sound meter. | Passages run up to about 4 minutes; the meter shows right away when nothing is being captured. |
