@@ -227,7 +227,7 @@ A JSON array of items, each:
 
 Step C makes two calls per batch of candidates, and never shows the validator the answer key. Your code compares the validator's choices with the keys.
 
-**C1: Blind check.** Send all candidates in one call with no passage, using a cheap model. Any item the model answers correctly with high confidence fails as `ANSWERABLE_WITHOUT_PASSAGE`.
+**C1: Blind check.** Send each candidate with no passage, using a cheap model, one call per item (in parallel). Any item the model answers correctly with high confidence (0.8 or more, `Foundry:BlindFailConfidence`) fails as `ANSWERABLE_WITHOUT_PASSAGE`. Batched, the items leaked the passage to each other: all 8 test items failed batched, 2 of 8 one by one.
 
 **C2: Passage check and critique.** Send all candidates in one call, with the transcript but no translation. The model answers each item, then reports issues using only the codes from the registry.
 
@@ -291,6 +291,12 @@ The codes live in one file, `issue_codes.json`, which the validator prompt and t
 
 - **Hard failure:** your code drops the candidate and moves to the next one. When candidates run out, Step B runs again, at most 2 more times. After that, the best attempt is shown with its warnings.
 - **Soft warnings:** the item goes to review with its notes. The user can tick `NOT_IN_AUDIO` after listening, then choose Accept or Regenerate.
+
+**As built:**
+
+- `POST /api/passages/{id}/candidates/validate` runs C1 and C2 on every `pending` candidate. Prompts are `Content/prompts/blind_check.md` and `critique.md`; codes come from `Content/issue_codes.json`. Options are shuffled into A to D, and the code turns the validators' letters into `UNSUPPORTED_ANSWER` (C2 chose another option) and `MULTIPLE_CORRECT` (more than one defensible). Each candidate becomes `ready` (no hard failure) or `failed`, with its `issues` and the validators' answers in `validation`.
+- `POST /api/passages/{id}/candidates/next` is the retry logic: it validates what's pending, returns the oldest `ready` item and marks it `shown` (calling again is Regenerate), and when none is ready runs Step B and C again, at most 3 Step B calls per request. If still nothing passes, it returns the failed item with the fewest hard issues, flagged `best_attempt`.
+- Step C costs about $0.004 for a batch of 3.
 
 ## Level guide
 
@@ -468,6 +474,8 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | C1 runs one call per item, not one batched call (`Foundry:BlindCheckSeparately`). | Batched, the other items' stems and options leaked the passage; every test item failed. Costs about $0.0006 per item. |
+| 2026-10-28 | The next-question endpoint holds the retry rules: skip hard failures, at most 3 Step B calls per request, then the best attempt. | Puts PLAN.md's handling rules in code, ready for the review screen. |
 | 2026-10-28 | Step B candidates are stored in the passage file under `candidates`; export strips them. | One file per passage; chosen over a separate candidates file. |
 | 2026-10-28 | Each Step B item aims at its testable point's suggested level, capped at `max_supportable_level`. | The user picks points, not a level; replaces the single `target_item_level`. |
 | 2026-10-28 | Step B examples come from the approved sample lessons (`Content/examples/ru.json`, best first; the prompt uses 3). | Real accepted items in the house style. |
@@ -506,6 +514,7 @@ Newest first. Add a row whenever a choice is made or reversed.
 - [x] **Translation service:** Foundry mini model (`gpt-5.4-mini-1232`), decided 2026-10-28. Compare with Azure Translator later if quality is a problem.
 - [ ] **Paragraphs:** should the user be able to merge or split the page's paragraphs before generation?
 - [ ] **Step B model:** run the same 3 Russian passages on GPT-5.4 mini and GPT-5.4, then compare quality against cost.
+- [ ] **C1 and language items:** the blind validator knows Russian, so any item that quotes a Russian word or idiom (like the approved "ради забавы" sample) fails `ANSWERABLE_WITHOUT_PASSAGE`. Exempt idiom-type items from C1, make that failure soft for them, or keep it?
 - [ ] **Before any paid release:** source rights, user accounts, and per-user cost limits.
 
 ## Later ideas

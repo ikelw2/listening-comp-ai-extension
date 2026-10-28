@@ -46,6 +46,19 @@ Content-Type: application/json
 
 ###
 
+# Step C: validate all pending candidates (blind check + passage critique).
+POST {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/candidates/validate
+
+###
+
+# Next question to review (runs B and C as needed; call again to Regenerate). Body is optional.
+POST {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/candidates/next
+Content-Type: application/json
+
+{ "pointIds": ["tp1", "tp5"] }
+
+###
+
 # Step 0.8: the converted MP3 (202 while converting).
 GET {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/mp3
 

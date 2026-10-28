@@ -1,0 +1,115 @@
+{
+  "registry_version": "1.0",
+  "codes": [
+    {
+      "code": "MULTIPLE_CORRECT",
+      "tier": "hard",
+      "source": "validator",
+      "description_for_ai": "More than one option can reasonably be defended as correct from the passage.",
+      "user_text": "More than one answer can be defended.",
+      "checkbox_label": "Make only one answer defensible",
+      "regen_hint": "Rewrite the wrong options so that the passage clearly rules each of them out.",
+      "active": true
+    },
+    {
+      "code": "ANSWERABLE_WITHOUT_PASSAGE",
+      "tier": "hard",
+      "source": "validator_c1",
+      "description_for_ai": "The question can be answered correctly from general knowledge or the options alone, without the passage.",
+      "user_text": "The question can be answered without the passage.",
+      "checkbox_label": "Make the passage necessary",
+      "regen_hint": "Test something specific to this passage that general knowledge or common sense cannot guess.",
+      "active": true
+    },
+    {
+      "code": "UNSUPPORTED_ANSWER",
+      "tier": "hard",
+      "source": "code",
+      "description_for_ai": "A reader of the passage chose a different answer than the key.",
+      "user_text": "The validator chose a different answer than the key.",
+      "checkbox_label": "Make sure the passage supports the answer",
+      "regen_hint": "Base the correct answer on what the passage clearly says or implies.",
+      "active": true
+    },
+    {
+      "code": "MALFORMED",
+      "tier": "hard",
+      "source": "code",
+      "description_for_ai": "The item is incomplete or broken.",
+      "user_text": "The item is incomplete or broken.",
+      "checkbox_label": "Fix the item's format",
+      "regen_hint": "Write one stem, one correct answer, and exactly three distinct wrong answers.",
+      "active": true
+    },
+    {
+      "code": "STEM_GIVES_AWAY_ANSWER",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "The stem translates or explains the phrase being tested, so the learner doesn't need to understand it.",
+      "user_text": "The question translates the phrase being tested.",
+      "checkbox_label": "Don't translate the tested phrase in the question",
+      "regen_hint": "Refer to the tested phrase without translating or explaining it.",
+      "active": true
+    },
+    {
+      "code": "OPTION_LENGTH_MISMATCH",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "One option is much longer, shorter, or more detailed than the others, which can hint at the answer.",
+      "user_text": "One option is much longer or shorter than the others.",
+      "checkbox_label": "Even out the option lengths",
+      "regen_hint": "Make all four options similar in length and form.",
+      "active": true
+    },
+    {
+      "code": "WEAK_DISTRACTOR",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "A wrong option can be ruled out without understanding the passage, for example because it doesn't fit the question.",
+      "user_text": "A wrong answer is too easy to rule out.",
+      "checkbox_label": "Make the wrong answers more convincing",
+      "regen_hint": "Replace weak distractors with plausible misreadings of the passage.",
+      "active": true
+    },
+    {
+      "code": "LEVEL_BELOW_TARGET",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "The item is clearly easier than its target ILR level.",
+      "user_text": "The item is easier than the requested level.",
+      "checkbox_label": "Make the question harder",
+      "regen_hint": "Test meaning that needs more inference, as described for the target level.",
+      "active": true
+    },
+    {
+      "code": "MINOR_DETAIL",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "The item tests a side detail that matters little to the passage.",
+      "user_text": "The item tests a side detail.",
+      "checkbox_label": "Test something more important",
+      "regen_hint": "Test a point that matters to the passage's main message.",
+      "active": true
+    },
+    {
+      "code": "COMPLEX_ENGLISH",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "The English of the stem or options is harder than about a B1 reading level needs.",
+      "user_text": "The English is harder than it needs to be.",
+      "checkbox_label": "Simplify the English",
+      "regen_hint": "Use short, plain English at about a B1 level.",
+      "active": true
+    },
+    {
+      "code": "NOT_IN_AUDIO",
+      "tier": "soft",
+      "source": "user",
+      "description_for_ai": "The answer relies on transcript text that isn't in the audio.",
+      "user_text": "The answer relies on transcript text that isn't in the audio.",
+      "checkbox_label": "Use only what is spoken",
+      "regen_hint": "Base the item only on content that is spoken in the audio.",
+      "active": true
+    }
+  ]
+}

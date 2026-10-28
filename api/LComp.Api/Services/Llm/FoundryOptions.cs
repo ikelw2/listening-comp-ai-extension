@@ -19,6 +19,21 @@ public sealed class FoundryOptions
     /// <summary>Deployment used for Step B, question generation. Empty means TranslationModel.</summary>
     public string GenerationModel { get; set; } = "";
 
+    /// <summary>Deployment for C1, the blind check; PLAN.md suggests the cheapest model. Empty means TranslationModel.</summary>
+    public string BlindCheckModel { get; set; } = "";
+
+    /// <summary>Deployment for C2, the passage check and critique. Empty means TranslationModel.</summary>
+    public string ValidationModel { get; set; } = "";
+
+    /// <summary>
+    /// Run C1 on each item in its own call (in parallel) instead of one batched call. Batched, the
+    /// blind validator can read the other items' stems and options, which leak the passage's content.
+    /// </summary>
+    public bool BlindCheckSeparately { get; set; } = true;
+
+    /// <summary>C1 fails an item it answers correctly at or above this confidence (ANSWERABLE_WITHOUT_PASSAGE).</summary>
+    public double BlindFailConfidence { get; set; } = 0.8;
+
     /// <summary>low, medium, or high. Reasoning tokens are billed as output, so PLAN.md says keep it low.</summary>
     public string ReasoningEffort { get; set; } = "low";
 }

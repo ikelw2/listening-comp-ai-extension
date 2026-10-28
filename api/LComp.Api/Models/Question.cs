@@ -26,6 +26,9 @@ public sealed class QuestionCandidate
     /// <summary>Problems found so far, by issue code (PLAN.md "Issue code registry").</summary>
     public List<ItemIssue> Issues { get; set; } = [];
 
+    /// <summary>What the Step C validators answered; null until validated.</summary>
+    public CandidateValidation? Validation { get; set; }
+
     public string Model { get; set; } = "";
     public DateTimeOffset Created { get; set; }
 }
@@ -34,9 +37,23 @@ public static class CandidateStatus
 {
     /// <summary>Generated and well formed; not yet validated (Step C).</summary>
     public const string Pending = "pending";
-    /// <summary>Has a hard failure; never shown.</summary>
+    /// <summary>Has a hard failure; never shown, except as the best attempt when nothing passes.</summary>
     public const string Failed = "failed";
+    /// <summary>Validated with no hard failure (soft warnings allowed); waiting to be shown.</summary>
+    public const string Ready = "ready";
+    /// <summary>Handed to the reviewer by the next-question endpoint.</summary>
+    public const string Shown = "shown";
 }
+
+/// <summary>Step C answers. Letters refer to <see cref="Options"/>, the order the validators saw.</summary>
+public sealed record CandidateValidation(
+    List<string> Options,
+    string Key,
+    string BlindAnswer,
+    double BlindConfidence,
+    string PassageAnswer,
+    double PassageConfidence,
+    List<string> Defensible);
 
 public sealed record Distractor(string Text, string Type);
 

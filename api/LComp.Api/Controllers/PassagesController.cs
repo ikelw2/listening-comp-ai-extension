@@ -151,11 +151,47 @@ public sealed class PassagesController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
-    public async Task<IActionResult> GenerateCandidates(
+    public Task<IActionResult> GenerateCandidates(
         Guid id,
         [FromBody] GenerationRequest? request,
-        [FromServices] QuestionGenerator generator,
-        CancellationToken ct)
+        [FromServices] QuestionPipeline pipeline,
+        CancellationToken ct) =>
+        RunPipelineStepAsync(id, request?.PointIds, "Question generation",
+            async () => Json(await pipeline.GenerateAsync(id, request?.PointIds, request?.Count ?? 3, ct)), ct);
+
+    /// <summary>
+    /// Step C: validates every pending candidate (C1 blind check, C2 passage check and critique),
+    /// setting each to "ready" or "failed" with its issues. Returns the candidates it validated.
+    /// </summary>
+    [HttpPost("{id:guid}/candidates/validate")]
+    [ProducesResponseType<List<QuestionCandidate>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public Task<IActionResult> ValidateCandidates(Guid id, [FromServices] QuestionPipeline pipeline, CancellationToken ct) =>
+        RunPipelineStepAsync(id, null, "Validation", async () => Json(await pipeline.ValidatePendingAsync(id, ct)), ct);
+
+    /// <summary>
+    /// The next question to review: validates and generates as needed (Steps B and C, with the
+    /// plan's retry limits) and returns the oldest item without a hard failure, marked shown.
+    /// Calling it again is Regenerate. If nothing passes, returns the best attempt with its warnings.
+    /// </summary>
+    [HttpPost("{id:guid}/candidates/next")]
+    [ProducesResponseType<NextCandidateResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public Task<IActionResult> NextCandidate(
+        Guid id,
+        [FromBody] GenerationRequest? request,
+        [FromServices] QuestionPipeline pipeline,
+        CancellationToken ct) =>
+        RunPipelineStepAsync(id, request?.PointIds, "Getting the next question",
+            async () => Json(await pipeline.NextAsync(id, request?.PointIds, ct)), ct);
+
+    /// <summary>Shared checks and error handling for Steps B and C.</summary>
+    private async Task<IActionResult> RunPipelineStepAsync(
+        Guid id, IReadOnlyList<string>? pointIds, string what, Func<Task<IActionResult>> run, CancellationToken ct)
     {
         var passage = await storage.ReadPassageAsync(id, ct);
         if (passage is null)
@@ -168,39 +204,25 @@ public sealed class PassagesController(
         {
             return Problem(title: "Run Step A first: POST /api/passages/{id}/analysis.", statusCode: StatusCodes.Status409Conflict);
         }
-        var unknown = request?.PointIds?.Except(passage.Analysis.TestablePoints.Select(p => p.Id)).ToList() ?? [];
+        var unknown = pointIds?.Except(passage.Analysis.TestablePoints.Select(p => p.Id)).ToList() ?? [];
         if (unknown.Count > 0)
         {
             return Problem(title: $"Unknown testable points: {string.Join(", ", unknown)}.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        List<QuestionCandidate> candidates;
-        UsageRecord usage;
         try
         {
-            (candidates, usage) = await generator.GenerateAsync(passage, request?.PointIds, request?.Count ?? 3, ct);
+            return await run();
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ClientModel.ClientResultException)
         {
-            logger.LogError(ex, "Step B failed for passage {PassageId}", id);
-            return Problem(title: "Question generation failed.", detail: ex.Message, statusCode: StatusCodes.Status502BadGateway);
+            logger.LogError(ex, "{What} failed for passage {PassageId}", what, id);
+            return Problem(title: $"{what} failed.", detail: ex.Message, statusCode: StatusCodes.Status502BadGateway);
         }
-
-        await storage.UpdatePassageAsync(id, p =>
-        {
-            // Ids were numbered from the copy read before the model call; renumber if another batch landed meanwhile.
-            var next = p.Candidates.Count + 1;
-            foreach (var c in candidates) c.Id = $"c{next++}";
-            p.Candidates.AddRange(candidates);
-            p.Usage.Add(usage);
-            return Task.CompletedTask;
-        }, ct);
-
-        logger.LogInformation(
-            "Step B for passage {PassageId}: {Count} candidates, {Failed} malformed",
-            id, candidates.Count, candidates.Count(c => c.Status == CandidateStatus.Failed));
-        return new JsonResult(candidates, FilePassageStorage.PassageJson);
     }
+
+    /// <summary>Same snake_case names as the stored passage file.</summary>
+    private static JsonResult Json(object value) => new(value, FilePassageStorage.PassageJson);
 
     /// <summary>
     /// The passage working copy {id}.json: paragraphs with translations (Steps 0.6–0.7), then

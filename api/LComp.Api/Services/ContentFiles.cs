@@ -21,6 +21,18 @@ public sealed record DistractorTypeList(string Version, List<DistractorType> Typ
 
 public sealed record DistractorType(string Type, string Description, string SuitsLevels);
 
+public sealed record IssueCodeRegistry(string RegistryVersion, List<IssueCode> Codes);
+
+public sealed record IssueCode(
+    string Code,
+    string Tier,
+    string Source,
+    string DescriptionForAi,
+    string UserText,
+    string CheckboxLabel,
+    string RegenHint,
+    bool Active);
+
 public sealed record ExampleList(string Version, List<ExampleItem> Examples);
 
 public sealed record ExampleItem(string SourceId, string Context, string Stem, string Correct, List<string> Distractors);
@@ -52,6 +64,9 @@ public sealed class ContentFiles(IHostEnvironment env)
 
     /// <summary>Content/level_guide.json (PLAN.md "Level guide").</summary>
     public LevelGuide LevelGuide() => Json<LevelGuide>("level_guide.json");
+
+    /// <summary>Content/issue_codes.json (PLAN.md "Issue code registry"), read by the validator and the review screen.</summary>
+    public IssueCodeRegistry IssueCodes() => Json<IssueCodeRegistry>("issue_codes.json");
 
     /// <summary>Content/distractor_types.json (PLAN.md "Distractor guide").</summary>
     public DistractorTypeList DistractorTypes() => Json<DistractorTypeList>("distractor_types.json");
