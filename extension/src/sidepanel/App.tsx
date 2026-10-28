@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../shared/config';
-import { STATE_KEYS, type CaptureState, type TargetTab, type WorkerRequest } from '../shared/messages';
+import { STATE_KEYS, type ArticleState, type CaptureState, type TargetTab, type WorkerRequest } from '../shared/messages';
 import { CropEditor, type CropRange } from './CropEditor';
 import { SoundMeter } from './SoundMeter';
 
@@ -28,6 +28,41 @@ function useSessionValue<T>(key: string, fallback: T): T {
   return value;
 }
 
+/**
+ * The editable article text. It's saved to session storage so trimming survives
+ * closing the panel, and replaced whenever the service worker extracts again.
+ */
+function useArticleText(): [string, (text: string) => void] {
+  const [text, setText] = useState('');
+  const seenExtraction = useRef<number | null>(null);
+
+  useEffect(() => {
+    void chrome.storage.session.get([STATE_KEYS.article, STATE_KEYS.articleText]).then((s) => {
+      seenExtraction.current = (s[STATE_KEYS.article] as ArticleState | undefined)?.extractedAt ?? null;
+      setText((s[STATE_KEYS.articleText] as string | undefined) ?? '');
+    });
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      const article = changes[STATE_KEYS.article]?.newValue as ArticleState | undefined;
+      if (area !== 'session' || !article || article.extractedAt === seenExtraction.current) return;
+      seenExtraction.current = article.extractedAt;
+      if (article.status === 'ok') setText(article.paragraphs.join('\n\n'));
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
+
+  function update(value: string) {
+    setText(value);
+    void chrome.storage.session.set({ [STATE_KEYS.articleText]: value });
+  }
+
+  return [text, update];
+}
+
+function countParagraphs(text: string): number {
+  return text.split(/\n\s*\n/).filter((p) => p.trim() !== '').length;
+}
+
 function useElapsedSeconds(since: number | null): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -42,7 +77,8 @@ export function App() {
   const capture = useSessionValue<CaptureState>(STATE_KEYS.capture, { status: 'idle' });
   const target = useSessionValue<TargetTab | null>(STATE_KEYS.targetTab, null);
   const elapsed = useElapsedSeconds(capture.status === 'recording' ? capture.startedAt : null);
-  const [text, setText] = useState('');
+  const article = useSessionValue<ArticleState | null>(STATE_KEYS.article, null);
+  const [text, setText] = useArticleText();
   const [upload, setUpload] = useState<UploadState>({ status: 'idle' });
   const [crop, setCrop] = useState<CropRange | null>(null);
 
@@ -129,15 +165,6 @@ export function App() {
           <div className="label">Drag the red handles to crop · {(capture.recording.size / 1024).toFixed(0)} KB</div>
           <CropEditor blobUrl={capture.recording.blobUrl} onChange={setCrop} />
 
-          <label htmlFor="text">Article text</label>
-          <textarea
-            id="text"
-            rows={10}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Paste the article text for now. Automatic extraction (Step 0.1) comes next."
-          />
-
           <div className="row">
             <button onClick={uploadRecording} disabled={upload.status === 'uploading'}>
               {upload.status === 'uploading' ? 'Uploading…' : 'Upload'}
@@ -146,6 +173,28 @@ export function App() {
               Discard
             </button>
           </div>
+        </section>
+      )}
+
+      {target && (
+        <section className="article">
+          <div className="row article-head">
+            <label htmlFor="text">Article text</label>
+            <span className="meta">
+              {text.trim() ? `${countParagraphs(text)} paragraphs · ${text.length.toLocaleString()} chars` : ''}
+            </span>
+            <button className="link" onClick={() => sendToWorker('extract-article')} title="Read the text from the page again, replacing your edits">
+              Re-extract
+            </button>
+          </div>
+          {article?.status === 'error' && <p className="error">Couldn't read the article: {article.message}</p>}
+          <textarea
+            id="text"
+            rows={12}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="The article text appears here. Trim anything that isn't spoken; keep a blank line between paragraphs."
+          />
         </section>
       )}
 

@@ -142,6 +142,16 @@ h1 {
   margin-left: auto;
 }
 
+.article {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.article-head .meta {
+  margin-left: auto;
+}
+
 button.link {
   background: none;
   border: none;

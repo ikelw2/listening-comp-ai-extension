@@ -1,3 +1,5 @@
+import type { ExtractedArticle } from '../content/extractArticle';
+
 // Messages between the side panel, the service worker, and the offscreen document.
 // chrome.runtime.sendMessage reaches every extension page, so each message names its target.
 
@@ -5,7 +7,8 @@
 export type WorkerRequest =
   | { target: 'worker'; type: 'start-capture' }
   | { target: 'worker'; type: 'stop-capture' }
-  | { target: 'worker'; type: 'discard-recording' };
+  | { target: 'worker'; type: 'discard-recording' }
+  | { target: 'worker'; type: 'extract-article' };
 
 /** Service worker -> offscreen document. */
 export type OffscreenRequest =
@@ -46,7 +49,15 @@ export type CaptureState =
   | { status: 'recorded'; recording: Recording }
   | { status: 'error'; message: string };
 
+/** Result of the last article extraction, kept under STATE_KEYS.article. */
+export type ArticleState =
+  | ({ status: 'ok'; tabId: number; extractedAt: number } & ExtractedArticle)
+  | { status: 'error'; tabId: number; extractedAt: number; url?: string; message: string };
+
 export const STATE_KEYS = {
   capture: 'capture',
   targetTab: 'targetTab',
+  article: 'article',
+  /** The article text as the user has trimmed it in the side panel. */
+  articleText: 'articleText',
 } as const;

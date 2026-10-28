@@ -1,6 +1,8 @@
+import { extractArticle, type ExtractedArticle } from '../content/extractArticle';
 import { MAX_RECORDING_SECONDS } from '../shared/config';
 import {
   STATE_KEYS,
+  type ArticleState,
   type CaptureState,
   type OffscreenRequest,
   type TargetTab,
@@ -17,6 +19,7 @@ chrome.action.onClicked.addListener((tab) => {
   if (tab.id !== undefined) {
     const target: TargetTab = { id: tab.id, url: tab.url, title: tab.title };
     void chrome.storage.session.set({ [STATE_KEYS.targetTab]: target });
+    void extractIfNew(target);
   }
 });
 
@@ -33,6 +36,11 @@ async function handle(message: WorkerMessage): Promise<void> {
       return sendToOffscreen({ target: 'offscreen', type: 'stop' });
     case 'discard-recording':
       return discardRecording();
+    case 'extract-article': {
+      const target = await getTargetTab();
+      if (target) return extractArticleText(target.id);
+      return;
+    }
     case 'offscreen-started':
       return setState({ status: 'recording', startedAt: message.startedAt, maxSeconds: MAX_RECORDING_SECONDS });
     case 'offscreen-stopped':
@@ -47,8 +55,7 @@ async function startCapture(): Promise<void> {
   const state = await getState();
   if (state.status === 'starting' || state.status === 'recording') return;
 
-  const stored = await chrome.storage.session.get(STATE_KEYS.targetTab);
-  const target = stored[STATE_KEYS.targetTab] as TargetTab | undefined;
+  const target = await getTargetTab();
   if (!target) {
     return setState({ status: 'error', message: 'Click the LComp toolbar icon on the tab you want to record.' });
   }
@@ -67,6 +74,40 @@ async function startCapture(): Promise<void> {
     }
     await setState({ status: 'error', message });
   }
+}
+
+/** Extracts on the first icon click for a page, so a later click doesn't undo the user's trimming. */
+async function extractIfNew(target: TargetTab): Promise<void> {
+  const stored = await chrome.storage.session.get(STATE_KEYS.article);
+  const article = stored[STATE_KEYS.article] as ArticleState | undefined;
+  if (article?.status === 'ok' && article.tabId === target.id && article.url === target.url) return;
+  await extractArticleText(target.id);
+}
+
+/** Step 0.1: reads the article text from the page and replaces the side panel's text. */
+async function extractArticleText(tabId: number): Promise<void> {
+  let state: ArticleState;
+  try {
+    const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func: extractArticle });
+    const article = injection?.result as ExtractedArticle | undefined;
+    if (!article) throw new Error('The page returned no text.');
+    state = { status: 'ok', tabId, extractedAt: Date.now(), ...article };
+  } catch (err) {
+    let message = err instanceof Error ? err.message : String(err);
+    if (/permission|activeTab|Cannot access/i.test(message)) {
+      message = 'Click the LComp toolbar icon on the page again, then retry. ' + message;
+    }
+    state = { status: 'error', tabId, extractedAt: Date.now(), message };
+  }
+  await chrome.storage.session.set({
+    [STATE_KEYS.article]: state,
+    ...(state.status === 'ok' ? { [STATE_KEYS.articleText]: state.paragraphs.join('\n\n') } : {}),
+  });
+}
+
+async function getTargetTab(): Promise<TargetTab | undefined> {
+  const stored = await chrome.storage.session.get(STATE_KEYS.targetTab);
+  return stored[STATE_KEYS.targetTab] as TargetTab | undefined;
 }
 
 async function discardRecording(): Promise<void> {

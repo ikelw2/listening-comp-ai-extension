@@ -461,6 +461,7 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | Article text is read by a small built-in extractor (`extension/src/content/extractArticle.ts`) run with `chrome.scripting`, not a readability library. | It must be one self-contained function to inject; it gave clean text on RIA, Lenta, and Meduza. Swap in a library if pages start failing. |
 | 2026-10-27 | Crop is picked in the side panel and applied by ffmpeg during MP3 conversion; the WebM stays uncut. | No browser re-encoding or new dependency, and the original is kept for re-cropping. |
 | 2026-10-27 | Recordings can run up to 5 minutes, with a live sound meter. | Passages run up to about 4 minutes; the meter shows right away when nothing is being captured. |
 | 2026-10-27 | The side panel uploads the recording, not the service worker. | Extension messages can't carry the recording, and the panel already holds the article text. |
