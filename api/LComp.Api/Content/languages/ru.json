@@ -1,0 +1,9 @@
+{
+  "code": "ru",
+  "name": "Russian",
+  "script": "Cyrillic",
+  "chars_per_token": 3,
+  "language_notes": "Particles such as же, ведь, -то and ну often carry attitude. A switch between ты and вы signals a change in relationship. Verb aspect can change the meaning of a sentence. Diminutives can signal affection or irony. Word order shifts for emphasis.",
+  "distractor_notes": "Common learner traps: aspect pairs, false friends, literal readings of idioms, and negation with ни.",
+  "examples_file": "examples/ru.json"
+}

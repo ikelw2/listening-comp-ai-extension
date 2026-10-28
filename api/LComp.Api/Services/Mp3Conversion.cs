@@ -6,8 +6,8 @@ using Microsoft.Extensions.Options;
 
 namespace LComp.Api.Services;
 
-/// <summary>Passages waiting for their MP3. The upload endpoint adds to it; Mp3ConversionService drains it.</summary>
-public sealed class Mp3ConversionQueue
+/// <summary>Passage ids waiting for a background step. The upload endpoint adds to it; one service drains it.</summary>
+public abstract class PassageQueue
 {
     private readonly Channel<Guid> _channel = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
 
@@ -15,6 +15,8 @@ public sealed class Mp3ConversionQueue
 
     public IAsyncEnumerable<Guid> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
 }
+
+public sealed class Mp3ConversionQueue : PassageQueue;
 
 /// <summary>
 /// PLAN.md Step 0.8: converts each uploaded {id}.webm to {id}.mp3 with ffmpeg,
@@ -30,7 +32,7 @@ public sealed class Mp3ConversionService(
     {
         // Pick up uploads left unconverted by a previous run, including failed ones,
         // so restarting the API retries them (e.g. after installing ffmpeg).
-        foreach (var id in storage.ListWithoutMp3())
+        foreach (var id in storage.ListMissing(PassageFiles.Mp3))
         {
             queue.Enqueue(id);
         }

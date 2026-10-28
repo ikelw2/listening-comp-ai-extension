@@ -1,6 +1,5 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Unicode;
 using LComp.Api.Models;
 using Microsoft.Extensions.Options;
 
@@ -16,8 +15,11 @@ public interface IPassageStorage
     /// <summary>Full path of one of the passage's files, e.g. FilePath(id, ".mp3").</summary>
     string FilePath(Guid passageId, string suffix);
 
-    /// <summary>Passages that have a recording but no MP3 yet.</summary>
-    IEnumerable<Guid> ListWithoutMp3();
+    /// <summary>Passages that have a recording but no file with this suffix yet, e.g. ListMissing(PassageFiles.Mp3).</summary>
+    IEnumerable<Guid> ListMissing(string suffix);
+
+    /// <summary>Writes {id}.json (PLAN.md "Storage format"), replacing it whole.</summary>
+    Task SavePassageAsync(PassageDocument passage, CancellationToken ct);
 }
 
 public static class PassageFiles
@@ -27,6 +29,9 @@ public static class PassageFiles
     public const string Mp3 = ".mp3";
     /// <summary>Written instead of the MP3 when ffmpeg fails; holds the error.</summary>
     public const string Mp3Error = ".mp3.error.txt";
+    /// <summary>The passage working copy: paragraphs, translations, analysis, questions.</summary>
+    public const string Passage = ".json";
+    public const string PassageError = ".json.error.txt";
 }
 
 public sealed class FilePassageStorage : IPassageStorage
@@ -34,8 +39,16 @@ public sealed class FilePassageStorage : IPassageStorage
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
-        // Keep Cyrillic readable in the file instead of \uXXXX escapes.
-        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+        // Keep Cyrillic and quotes readable in the file instead of \uXXXX escapes.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>The passage file uses the snake_case names shown in PLAN.md.</summary>
+    public static readonly JsonSerializerOptions PassageJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
     private readonly string _root;
@@ -82,14 +95,25 @@ public sealed class FilePassageStorage : IPassageStorage
         return await JsonSerializer.DeserializeAsync<CaptureUploadRecord>(file, JsonOptions, ct);
     }
 
-    public IEnumerable<Guid> ListWithoutMp3()
+    public IEnumerable<Guid> ListMissing(string suffix)
     {
         foreach (var webm in Directory.EnumerateFiles(_root, "*" + PassageFiles.Webm))
         {
-            if (Guid.TryParse(Path.GetFileNameWithoutExtension(webm), out var id) && !File.Exists(FilePath(id, PassageFiles.Mp3)))
+            if (Guid.TryParse(Path.GetFileNameWithoutExtension(webm), out var id) && !File.Exists(FilePath(id, suffix)))
             {
                 yield return id;
             }
         }
+    }
+
+    public async Task SavePassageAsync(PassageDocument passage, CancellationToken ct)
+    {
+        var path = FilePath(passage.PassageId, PassageFiles.Passage);
+        var partial = path + ".part";
+        await using (var file = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+        {
+            await JsonSerializer.SerializeAsync(file, passage, PassageJson, ct);
+        }
+        File.Move(partial, path, overwrite: true);
     }
 }

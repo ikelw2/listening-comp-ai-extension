@@ -1,0 +1,39 @@
+using System.Text.Json;
+
+namespace LComp.Api.Models;
+
+/// <summary>
+/// The working copy of one passage, saved as {id}.json in the format of PLAN.md "Storage format".
+/// Serialized in snake_case.
+/// </summary>
+public sealed class PassageDocument
+{
+    public string SchemaVersion { get; set; } = "1.0";
+    public Guid PassageId { get; set; }
+    public string Language { get; set; } = "";
+    public string TargetModality { get; set; } = "listening";
+    public string? SourceUrl { get; set; }
+    public string AudioFile { get; set; } = "";
+    public List<ParagraphPair> Paragraphs { get; set; } = [];
+
+    /// <summary>Step A output; null until analysis runs.</summary>
+    public JsonElement? Analysis { get; set; }
+
+    public List<JsonElement> Questions { get; set; } = [];
+
+    /// <summary>Token use and cost of every model call made for this passage.</summary>
+    public List<UsageRecord> Usage { get; set; } = [];
+
+    public DateTimeOffset Created { get; set; }
+}
+
+public sealed record ParagraphPair(string Transcript, string Translation);
+
+public sealed record UsageRecord(
+    string Step,
+    string Model,
+    int InputTokens,
+    int OutputTokens,
+    int ReasoningTokens,
+    decimal? CostUsd,
+    DateTimeOffset At);

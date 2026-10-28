@@ -1,4 +1,5 @@
 using LComp.Api.Services;
+using LComp.Api.Services.Llm;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,6 +9,14 @@ builder.Services.AddSingleton<IPassageStorage, FilePassageStorage>();
 builder.Services.Configure<AudioOptions>(builder.Configuration.GetSection(AudioOptions.SectionName));
 builder.Services.AddSingleton<Mp3ConversionQueue>();
 builder.Services.AddHostedService<Mp3ConversionService>();
+
+builder.Services.Configure<FoundryOptions>(builder.Configuration.GetSection(FoundryOptions.SectionName));
+builder.Services.Configure<Dictionary<string, ModelRate>>(builder.Configuration.GetSection("Pricing"));
+builder.Services.AddSingleton<ContentFiles>();
+builder.Services.AddSingleton<FoundryChat>();
+builder.Services.AddSingleton<Translator>();
+builder.Services.AddSingleton<PassagePreparationQueue>();
+builder.Services.AddHostedService<PassagePreparationService>();
 
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi

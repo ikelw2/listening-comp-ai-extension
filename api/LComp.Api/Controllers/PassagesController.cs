@@ -10,6 +10,7 @@ namespace LComp.Api.Controllers;
 public sealed class PassagesController(
     IPassageStorage storage,
     Mp3ConversionQueue mp3Queue,
+    PassagePreparationQueue preparationQueue,
     IOptions<StorageOptions> storageOptions,
     ILogger<PassagesController> logger) : ControllerBase
 {
@@ -77,6 +78,7 @@ public sealed class PassagesController(
             await storage.SaveUploadAsync(passageId, stream, record, ct);
         }
         mp3Queue.Enqueue(passageId);
+        preparationQueue.Enqueue(passageId);
 
         logger.LogInformation(
             "Saved passage {PassageId}: {AudioBytes} bytes of audio, {TextChars} chars of text, from {SourceUrl}",
@@ -86,12 +88,47 @@ public sealed class PassagesController(
     }
 
     /// <summary>
+    /// The passage working copy {id}.json: paragraphs with translations (Steps 0.6–0.7), then
+    /// analysis and questions as later steps add them. 202 while it's still being prepared.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PassageDocument))]
+    [ProducesResponseType<PendingResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public IActionResult GetPassage(Guid id)
+    {
+        var json = storage.FilePath(id, PassageFiles.Passage);
+        if (System.IO.File.Exists(json))
+        {
+            // Served as stored, so it's byte for byte the file people share.
+            return PhysicalFile(json, "application/json; charset=utf-8");
+        }
+
+        var error = storage.FilePath(id, PassageFiles.PassageError);
+        if (System.IO.File.Exists(error))
+        {
+            return Problem(
+                title: "Translating the passage failed. Restart the API to retry.",
+                detail: System.IO.File.ReadAllText(error),
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        if (System.IO.File.Exists(storage.FilePath(id, PassageFiles.Webm)))
+        {
+            return Accepted(new PendingResponse("pending"));
+        }
+
+        return Problem(title: "No such passage.", statusCode: StatusCodes.Status404NotFound);
+    }
+
+    /// <summary>
     /// The passage's MP3 (Step 0.8), cropped if a crop was given. 202 while it's still
     /// being converted, so export can wait for it.
     /// </summary>
     [HttpGet("{id:guid}/mp3")]
     [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK, "audio/mpeg")]
-    [ProducesResponseType<Mp3StatusResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<PendingResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public IActionResult GetMp3(Guid id)
@@ -113,7 +150,7 @@ public sealed class PassagesController(
 
         if (System.IO.File.Exists(storage.FilePath(id, PassageFiles.Webm)))
         {
-            return Accepted(new Mp3StatusResponse("pending"));
+            return Accepted(new PendingResponse("pending"));
         }
 
         return Problem(title: "No such passage.", statusCode: StatusCodes.Status404NotFound);

@@ -85,8 +85,8 @@ A small Manifest V3 extension for Chrome and Edge collects both inputs from the 
 3. **Keep the audio audible (required).** Capturing a tab silences its audio for the user. The offscreen document must always connect the captured stream back to the speakers with an `AudioContext` (`createMediaStreamSource(stream).connect(ctx.destination)`), so the user keeps hearing it while recording.
 4. **Crop (optional).** After stopping, the side panel shows a waveform with start and end handles and plays the selection. Only the range is chosen here; the recording itself is not cut in the browser.
 5. **Upload.** Send the text, the WebM, and the crop range (`cropStartMs`, `cropEndMs`) to the ASP.NET Core API as `multipart/form-data`. The server creates the passage GUID and saves the uncut `{id}.webm` plus `{id}.upload.json` with the text, source URL, and crop range.
-6. **Split into paragraphs** using the page's own paragraph breaks. This gives the paragraph pairs the player expects.
-7. **Translate per paragraph,** so transcript and translation stay aligned.
+6. **Split into paragraphs** on the blank lines in the uploaded text (the page's own paragraph breaks, as trimmed in the side panel). This gives the paragraph pairs the player expects.
+7. **Translate per paragraph,** so transcript and translation stay aligned. One call to the Foundry mini model sends all paragraphs and must return exactly one translation each (checked in code, retried once). The result is saved as `{id}.json` in the storage format below, readable at `GET /api/passages/{id}`.
 8. **Convert to MP3 in the background.** A hosted `BackgroundService` runs ffmpeg to write `{id}.mp3` (128 kbps CBR), keeping only the crop range when one was given. `GET /api/passages/{id}/mp3` returns the file, or 202 while it's still converting, so export can wait for it. A failed conversion writes `{id}.mp3.error.txt`; restarting the API retries every recording that has no MP3.
 9. **Continue to Step A** with the paragraphs joined into one text.
 
@@ -358,6 +358,7 @@ Each passage is exactly one JSON file containing all of its questions, which mat
   "audio_file": "3f2b8c1e-7a4d-4e9b-9c61-2d5f0a8e4b17.mp3",
   "paragraphs": [{ "transcript": "", "translation": "" }],
   "analysis": { "...": "schema_A output" },
+  "usage": [{ "step": "translate", "model": "", "input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0, "cost_usd": 0, "at": "" }],
   "questions": [
     {
       "id": "q1",
@@ -461,6 +462,9 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-28 | Translation uses the Foundry mini model (`gpt-5.4-mini-1232`), all paragraphs in one call. | One call per passage; about $0.001 for a short passage. Answers the open question on translation service. |
+| 2026-10-28 | Foundry is called through the OpenAI .NET SDK at the resource's `/openai/v1/` endpoint; the key lives in .NET user secrets locally. | The stable Azure wrapper package is out of date; the key never enters the repo. |
+| 2026-10-28 | The passage file gains a `usage` list: tokens and cost of every model call. | "Save the cost with the passage" (Cost estimate). |
 | 2026-10-28 | ffmpeg is called directly as a process (path in `Audio:FfmpegPath`), not through FFMpegCore. | One command line, no extra package; errors come straight from ffmpeg. |
 | 2026-10-28 | Article text is read by a small built-in extractor (`extension/src/content/extractArticle.ts`) run with `chrome.scripting`, not a readability library. | It must be one self-contained function to inject; it gave clean text on RIA, Lenta, and Meduza. Swap in a library if pages start failing. |
 | 2026-10-27 | Crop is picked in the side panel and applied by ffmpeg during MP3 conversion; the WebM stays uncut. | No browser re-encoding or new dependency, and the original is kept for re-cropping. |
@@ -487,7 +491,7 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 ## Open questions
 
-- [ ] **Translation service:** Azure Translator or a Foundry mini model? Compare both on 3 clips.
+- [x] **Translation service:** Foundry mini model (`gpt-5.4-mini-1232`), decided 2026-10-28. Compare with Azure Translator later if quality is a problem.
 - [ ] **Paragraphs:** should the user be able to merge or split the page's paragraphs before generation?
 - [ ] **Step B model:** run the same 3 Russian passages on GPT-5.4 mini and GPT-5.4, then compare quality against cost.
 - [ ] **Before any paid release:** source rights, user accounts, and per-user cost limits.

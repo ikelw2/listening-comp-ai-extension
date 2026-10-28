@@ -1,4 +1,6 @@
 @LComp.Api_HostAddress = http://localhost:5104
+# Paste a passageId from an upload response.
+@passageId = 00000000-0000-0000-0000-000000000000
 
 # Step 0 upload. Put a short sample.webm next to this file first.
 POST {{LComp.Api_HostAddress}}/api/passages
@@ -23,8 +25,12 @@ Content-Type: audio/webm
 
 ###
 
-# Step 0.8: the converted MP3 (202 while converting). Paste a passageId from an upload.
-@passageId = 00000000-0000-0000-0000-000000000000
+# Steps 0.6-0.7: paragraphs with translations (202 while translating).
+GET {{LComp.Api_HostAddress}}/api/passages/{{passageId}}
+
+###
+
+# Step 0.8: the converted MP3 (202 while converting).
 GET {{LComp.Api_HostAddress}}/api/passages/{{passageId}}/mp3
 
 ###
