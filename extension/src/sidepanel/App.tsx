@@ -93,7 +93,7 @@ export function App() {
   const article = useSessionValue<ArticleState | null>(STATE_KEYS.article, null);
   const [text, setText] = useArticleText();
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const [beforeJoin, setBeforeJoin] = useState<string | null>(null);
+  const [undoText, setUndoText] = useState<string | null>(null);
   const [upload, setUpload] = useState<UploadState>({ status: 'idle' });
   const [crop, setCrop] = useState<CropRange | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -137,7 +137,7 @@ export function App() {
     const end = el?.selectionEnd ?? 0;
     const next = end > start ? text.slice(0, start) + joinLineBreaks(text.slice(start, end)) + text.slice(end) : joinLineBreaks(text);
     if (next === text) return;
-    setBeforeJoin(text);
+    setUndoText(text);
     setText(next);
   }
 
@@ -223,7 +223,7 @@ export function App() {
             <button
               className="link"
               onClick={() => {
-                setBeforeJoin(null);
+                setUndoText(null);
                 sendToWorker('extract-article');
               }}
               title="Read the text from the page again, replacing your edits"
@@ -238,7 +238,7 @@ export function App() {
             rows={12}
             value={text}
             onChange={(e) => {
-              setBeforeJoin(null);
+              setUndoText(null);
               setText(e.target.value);
             }}
             placeholder="The article text appears here. Trim anything that isn't spoken; keep a blank line between paragraphs."
@@ -252,17 +252,28 @@ export function App() {
             >
               Join YouTube transcript lines
             </button>
-            {beforeJoin !== null && (
+            {undoText !== null && (
               <button
                 className="link"
                 onClick={() => {
-                  setText(beforeJoin);
-                  setBeforeJoin(null);
+                  setText(undoText);
+                  setUndoText(null);
                 }}
               >
                 Undo
               </button>
             )}
+            <button
+              className="secondary small"
+              onClick={() => {
+                setUndoText(text);
+                setText('');
+              }}
+              disabled={text === ''}
+              title="Clear the text box (Undo brings it back)"
+            >
+              Discard text
+            </button>
           </div>
         </section>
       )}
