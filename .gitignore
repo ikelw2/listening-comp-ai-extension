@@ -17,3 +17,6 @@ extension/.env.local
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# Local test recordings
+samples/

@@ -63,6 +63,18 @@ function countParagraphs(text: string): number {
   return text.split(/\n\s*\n/).filter((p) => p.trim() !== '').length;
 }
 
+/**
+ * Turns single line breaks into spaces (e.g. a pasted YouTube transcript, one
+ * caption per line). Blank lines stay, since they separate paragraphs.
+ */
+function joinLineBreaks(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split(/(\n[ \t]*(?:\n[ \t]*)+)/)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/[ \t]*\n[ \t]*/g, ' ').replace(/ {2,}/g, ' ')))
+    .join('');
+}
+
 function useElapsedSeconds(since: number | null): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -79,6 +91,8 @@ export function App() {
   const elapsed = useElapsedSeconds(capture.status === 'recording' ? capture.startedAt : null);
   const article = useSessionValue<ArticleState | null>(STATE_KEYS.article, null);
   const [text, setText] = useArticleText();
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const [beforeJoin, setBeforeJoin] = useState<string | null>(null);
   const [upload, setUpload] = useState<UploadState>({ status: 'idle' });
   const [crop, setCrop] = useState<CropRange | null>(null);
 
@@ -112,6 +126,17 @@ export function App() {
     } catch (err) {
       setUpload({ status: 'error', message: err instanceof Error ? err.message : String(err) });
     }
+  }
+
+  /** Joins lines in the selection, or in the whole text when nothing is selected. */
+  function joinLines() {
+    const el = textRef.current;
+    const start = el?.selectionStart ?? 0;
+    const end = el?.selectionEnd ?? 0;
+    const next = end > start ? text.slice(0, start) + joinLineBreaks(text.slice(start, end)) + text.slice(end) : joinLineBreaks(text);
+    if (next === text) return;
+    setBeforeJoin(text);
+    setText(next);
   }
 
   function startRecording() {
@@ -183,18 +208,50 @@ export function App() {
             <span className="meta">
               {text.trim() ? `${countParagraphs(text)} paragraphs · ${text.length.toLocaleString()} chars` : ''}
             </span>
-            <button className="link" onClick={() => sendToWorker('extract-article')} title="Read the text from the page again, replacing your edits">
+            <button
+              className="link"
+              onClick={() => {
+                setBeforeJoin(null);
+                sendToWorker('extract-article');
+              }}
+              title="Read the text from the page again, replacing your edits"
+            >
               Re-extract
             </button>
           </div>
           {article?.status === 'error' && <p className="error">Couldn't read the article: {article.message}</p>}
           <textarea
             id="text"
+            ref={textRef}
             rows={12}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setBeforeJoin(null);
+              setText(e.target.value);
+            }}
             placeholder="The article text appears here. Trim anything that isn't spoken; keep a blank line between paragraphs."
           />
+          <div className="row">
+            <button
+              className="secondary small"
+              onClick={joinLines}
+              disabled={!text.includes('\n')}
+              title="Replace single line breaks with spaces (in the selection, if any). Blank lines between paragraphs stay."
+            >
+              Join lines
+            </button>
+            {beforeJoin !== null && (
+              <button
+                className="link"
+                onClick={() => {
+                  setText(beforeJoin);
+                  setBeforeJoin(null);
+                }}
+              >
+                Undo
+              </button>
+            )}
+          </div>
         </section>
       )}
 
