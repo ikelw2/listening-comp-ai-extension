@@ -376,3 +376,47 @@ a {
   flex-direction: column;
   gap: 6px;
 }
+
+.material {
+  margin: 4px 0 0 22px;
+}
+
+.material summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.material ul,
+.material ol {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+
+.material li + li {
+  margin-top: 4px;
+}
+
+.ladder {
+  margin: 4px 0 8px;
+}
+
+.ladder div {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 8px;
+  padding: 2px 6px;
+}
+
+.ladder div.ask {
+  border-left: 3px solid var(--accent);
+}
+
+.ladder dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ladder dd {
+  margin: 0;
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, type IssueCode, type NextCandidate, type Passage, type Track } from '../shared/api';
 import { toExercise } from '../shared/exercise';
+import { PointMaterialView } from './PointMaterialView';
 import { QuestionCard } from './QuestionCard';
 import { WaveformPlayer } from './WaveformPlayer';
 
@@ -183,6 +184,38 @@ export function PassageReview({ id }: { id: string }) {
             </p>
             <p>{analysis.summary_en}</p>
 
+            {!!(analysis.central_details?.length || analysis.side_details?.length) && (
+              <details className="material">
+                <summary>Details the big-picture pass sorted</summary>
+                {analysis.central_details && analysis.central_details.length > 0 && (
+                  <>
+                    <div className="label">Central (support the main point)</div>
+                    <ul>
+                      {analysis.central_details.map((d, i) => (
+                        <li key={i}>{d}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {analysis.side_details && analysis.side_details.length > 0 && (
+                  <>
+                    <div className="label">Side (examples, anecdotes, asides)</div>
+                    <ul>
+                      {analysis.side_details.map((d, i) => (
+                        <li key={i}>{d}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </details>
+            )}
+            {analysis.testable_points.every((t) => !t.track) && (
+              <p className="banner warn">
+                This analysis was made before the three tracks. Click Analyze again to get big-picture and sequence
+                points and the prepared material.
+              </p>
+            )}
+
             <div className="row">
               <span className="label">
                 Testable points ({checked.size} of {analysis.testable_points.length} checked)
@@ -219,15 +252,9 @@ export function PassageReview({ id }: { id: string }) {
                               «{t.span}»
                             </span>
                             {t.translation_note && <span className="meta"> Translation note: {t.translation_note}</span>}
-                            {t.material?.ladder && (
-                              <span className="meta">
-                                {' '}
-                                Ask at: {t.material.ladder.ask_at}
-                                {t.material.ladder.act && ` (${t.material.ladder.act})`}
-                              </span>
-                            )}
                           </span>
                         </label>
+                        {t.material && <PointMaterialView material={t.material} />}
                       </li>
                     ))}
                   </ul>

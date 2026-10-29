@@ -52,6 +52,9 @@ export interface PassageAnalysis {
   recommended_question_count: number;
   summary_en: string;
   testable_points: TestablePoint[];
+  /** From the big-picture pass; missing on older analyses. */
+  central_details?: string[] | null;
+  side_details?: string[] | null;
 }
 
 export interface Distractor {
