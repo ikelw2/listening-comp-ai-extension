@@ -53,6 +53,17 @@ public sealed class PassagesController(
         {
             ModelState.AddModelError(nameof(request.CropEndMs), "cropEndMs is past the end of the recording.");
         }
+        List<UsageRecord>? earlyUsage = null;
+        try
+        {
+            earlyUsage = string.IsNullOrWhiteSpace(request.Usage)
+                ? null
+                : System.Text.Json.JsonSerializer.Deserialize<List<UsageRecord>>(request.Usage, FilePassageStorage.PassageJson);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            ModelState.AddModelError(nameof(request.Usage), $"Not a JSON array of usage records: {ex.Message}");
+        }
         if (!ModelState.IsValid)
         {
             return ValidationProblem(ModelState);
@@ -72,7 +83,9 @@ public sealed class PassagesController(
             request.DurationMs,
             request.CropStartMs,
             request.CropEndMs,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            request.TextSource,
+            earlyUsage);
 
         await using (var stream = audio.OpenReadStream())
         {

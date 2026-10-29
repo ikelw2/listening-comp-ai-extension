@@ -164,3 +164,7 @@ dialog.confirm p {
   align-items: flex-start;
   gap: 6px;
 }
+
+.row.wrap {
+  flex-wrap: wrap;
+}

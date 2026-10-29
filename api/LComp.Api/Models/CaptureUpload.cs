@@ -33,6 +33,16 @@ public sealed class CaptureUploadRequest
 
     [Range(1, int.MaxValue)]
     public int? CropEndMs { get; set; }
+
+    /// <summary>"article", or "transcribed:{model}" when the side panel's Transcribe audio wrote the text.</summary>
+    [RegularExpression("^(article|transcribed:[A-Za-z0-9._-]+)$")]
+    public string? TextSource { get; set; }
+
+    /// <summary>
+    /// JSON array of UsageRecord (snake_case): model calls made in the side panel before upload
+    /// (transcription, paragraphize). Copied into the passage's usage list.
+    /// </summary>
+    public string? Usage { get; set; }
 }
 
 public sealed record CaptureUploadResponse(Guid PassageId, string AudioFile, long AudioBytes);
@@ -53,4 +63,6 @@ public sealed record CaptureUploadRecord(
     int? DurationMs,
     int? CropStartMs,
     int? CropEndMs,
-    DateTimeOffset Created);
+    DateTimeOffset Created,
+    string? TextSource = null,
+    List<UsageRecord>? Usage = null);

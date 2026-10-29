@@ -104,6 +104,22 @@ export interface IssueCode {
   soft_for_question_types: string[] | null;
 }
 
+export interface UsageRecord {
+  step: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  reasoning_tokens: number;
+  cost_usd: number | null;
+  at: string;
+}
+
+/** Result of the side panel's text tools: the new text and what it cost. */
+export interface TextToolResult {
+  text: string;
+  usage: UsageRecord;
+}
+
 /** An error the API explained (ProblemDetails), or a network failure. */
 export class ApiError extends Error {
   constructor(
@@ -161,6 +177,12 @@ export const api = {
 
   reject: (id: string, candidateId: string, notInAudio: boolean) =>
     post<QuestionCandidate>(`/api/passages/${id}/candidates/${candidateId}/reject`, { notInAudio }),
+
+  /** Speech to text of the recording; the form holds audio, language, durationMs and the optional crop. */
+  transcribe: (form: FormData) =>
+    request<TextToolResult>('/api/transcriptions', { method: 'POST', body: form }).then((r) => r.body),
+
+  paragraphize: (text: string, language: string) => post<TextToolResult>('/api/paragraphs', { text, language }),
 
   mp3Url: (id: string) => `${API_BASE_URL}/api/passages/${id}/mp3`,
 };

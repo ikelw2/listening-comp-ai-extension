@@ -64,6 +64,46 @@ public sealed class FoundryChat(
         return (result, usage);
     }
 
+    // Azure serves speech-to-text only on the per-deployment path, not /openai/v1/ (which returns
+    // DeploymentNotFound), so this call skips the SDK. That path also reports token usage.
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
+
+    private sealed record TranscriptionTokens(int InputTokens, int OutputTokens);
+    private sealed record TranscriptionResult(string Text, TranscriptionTokens? Usage);
+
+    /// <summary>Speech to text of an audio file (mp3, webm, wav...), priced from the tokens it reports.</summary>
+    public async Task<(string Text, UsageRecord Usage)> TranscribeAsync(
+        string step, string model, Stream audio, string fileName, string language, CancellationToken ct)
+    {
+        var o = options.Value;
+        var endpoint = string.IsNullOrWhiteSpace(o.TranscriptionEndpoint) ? o.Endpoint : o.TranscriptionEndpoint;
+        var apiKey = string.IsNullOrWhiteSpace(o.TranscriptionApiKey) ? o.ApiKey : o.TranscriptionApiKey;
+        var url = new Uri(new Uri(endpoint.TrimEnd('/') + "/"),
+            $"openai/deployments/{Uri.EscapeDataString(model)}/audio/transcriptions?api-version={Uri.EscapeDataString(o.TranscriptionApiVersion)}");
+
+        using var form = new MultipartFormDataContent
+        {
+            { new StreamContent(audio), "file", fileName },
+            { new StringContent(language), "language" },
+            { new StringContent("json"), "response_format" },
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+        request.Headers.Add("api-key", apiKey);
+        using var response = await Http.SendAsync(request, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"{step}: HTTP {(int)response.StatusCode} from {url.Host}: {body}");
+        }
+        var result = JsonSerializer.Deserialize<TranscriptionResult>(body, ResultJson)
+            ?? throw new InvalidOperationException($"{step}: the response had no text.");
+
+        var usage = ToUsage(step, model, result.Usage?.InputTokens ?? 0, result.Usage?.OutputTokens ?? 0, 0);
+        logger.LogInformation("{Step} on {Model}: {InputTokens} in, {OutputTokens} out, {Chars} chars, ${CostUsd}",
+            step, model, usage.InputTokens, usage.OutputTokens, result.Text.Length, usage.CostUsd?.ToString("0.#####") ?? "?");
+        return (result.Text.Trim(), usage);
+    }
+
     private OpenAIClient Client()
     {
         if (_client is not null) return _client;
@@ -78,14 +118,21 @@ public sealed class FoundryChat(
                 "Foundry:ApiKey is not set. From api/LComp.Api run: dotnet user-secrets set \"Foundry:ApiKey\" \"<your key>\", then restart the API.");
         }
 
-        var v1 = new Uri(new Uri(o.Endpoint.TrimEnd('/') + "/"), "openai/v1/");
-        return _client = new OpenAIClient(new ApiKeyCredential(o.ApiKey), new OpenAIClientOptions { Endpoint = v1 });
+        return _client = NewClient(o.Endpoint, o.ApiKey);
     }
 
-    private UsageRecord ToUsage(string step, string model, ChatTokenUsage? usage)
+    private static OpenAIClient NewClient(string endpoint, string apiKey)
     {
-        var input = usage?.InputTokenCount ?? 0;
-        var output = usage?.OutputTokenCount ?? 0; // includes reasoning tokens
+        var v1 = new Uri(new Uri(endpoint.TrimEnd('/') + "/"), "openai/v1/");
+        return new OpenAIClient(new ApiKeyCredential(apiKey), new OpenAIClientOptions { Endpoint = v1 });
+    }
+
+    private UsageRecord ToUsage(string step, string model, ChatTokenUsage? usage) =>
+        ToUsage(step, model, usage?.InputTokenCount ?? 0, usage?.OutputTokenCount ?? 0, // output includes reasoning tokens
+            usage?.OutputTokenDetails?.ReasoningTokenCount ?? 0);
+
+    private UsageRecord ToUsage(string step, string model, int input, int output, int reasoning)
+    {
         decimal? cost = pricing.CurrentValue.TryGetValue(model, out var rate)
             ? Math.Round((input * rate.InputPerMillion + output * rate.OutputPerMillion) / 1_000_000m, 6)
             : null;
@@ -93,6 +140,6 @@ public sealed class FoundryChat(
         {
             logger.LogWarning("No Pricing entry for {Model}; cost not recorded.", model);
         }
-        return new UsageRecord(step, model, input, output, usage?.OutputTokenDetails?.ReasoningTokenCount ?? 0, cost, DateTimeOffset.UtcNow);
+        return new UsageRecord(step, model, input, output, reasoning, cost, DateTimeOffset.UtcNow);
     }
 }

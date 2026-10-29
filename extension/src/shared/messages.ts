@@ -60,4 +60,10 @@ export const STATE_KEYS = {
   article: 'article',
   /** The article text as the user has trimmed it in the side panel. */
   articleText: 'articleText',
+  /** "article", or "transcribed:{model}" after Transcribe audio. */
+  textSource: 'textSource',
+  /** Model calls paid for in the side panel (transcription, paragraphize), sent with the next upload. */
+  pendingUsage: 'pendingUsage',
+  /** The crop the current transcript was made from, to warn when the crop changes afterwards. */
+  transcribedCrop: 'transcribedCrop',
 } as const;

@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { api, type TextToolResult, type UsageRecord } from '../shared/api';
 import { API_BASE_URL } from '../shared/config';
 import { STATE_KEYS, type ArticleState, type CaptureState, type TargetTab, type WorkerRequest } from '../shared/messages';
 import { ConfirmUploadDialog } from './ConfirmUploadDialog';
 import { CropEditor, type CropRange } from './CropEditor';
 import { SoundMeter } from './SoundMeter';
+
+type ToolState = { status: 'idle' } | { status: 'busy' | 'done' | 'error'; message: string };
+
+/** A crop in milliseconds; null when the whole recording is used. */
+type CropSpan = { startMs: number; endMs: number };
 
 type UploadState =
   | { status: 'idle' }
@@ -46,7 +52,10 @@ function useArticleText(): [string, (text: string) => void] {
       const article = changes[STATE_KEYS.article]?.newValue as ArticleState | undefined;
       if (area !== 'session' || !article || article.extractedAt === seenExtraction.current) return;
       seenExtraction.current = article.extractedAt;
-      if (article.status === 'ok') setText(article.paragraphs.join('\n\n'));
+      if (article.status === 'ok') {
+        setText(article.paragraphs.join('\n\n'));
+        void chrome.storage.session.set({ [STATE_KEYS.textSource]: 'article', [STATE_KEYS.transcribedCrop]: null });
+      }
     };
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);
@@ -82,6 +91,11 @@ function joinLineBreaks(text: string): string {
     .join('');
 }
 
+/** 75 → "1:15". */
+function minutesSeconds(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 function useElapsedSeconds(since: number | null): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -99,12 +113,96 @@ export function App() {
   const article = useSessionValue<ArticleState | null>(STATE_KEYS.article, null);
   const [text, setText] = useArticleText();
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const [undoText, setUndoText] = useState<string | null>(null);
+  const textSource = useSessionValue<string>(STATE_KEYS.textSource, 'article');
+  const pendingUsage = useSessionValue<UsageRecord[]>(STATE_KEYS.pendingUsage, []);
+  const transcribedCrop = useSessionValue<CropSpan | null>(STATE_KEYS.transcribedCrop, null);
+  // The text (and its source) before the last change; pressing Undo swaps it back in, so the
+  // button then reads Redo and a paid-for transcript is never lost by one click.
+  const [swap, setSwap] = useState<{ text: string; source: string; redo: boolean } | null>(null);
+  const [tool, setTool] = useState<ToolState>({ status: 'idle' });
   const [upload, setUpload] = useState<UploadState>({ status: 'idle' });
   const [crop, setCrop] = useState<CropRange | null>(null);
   const [confirming, setConfirming] = useState(false);
 
   const busy = capture.status === 'starting' || capture.status === 'recording';
+  const toolBusy = tool.status === 'busy';
+  const cropSpan: CropSpan | null =
+    capture.status !== 'recorded' ? null : crop ? { startMs: crop.startMs, endMs: crop.endMs } : null;
+  const cropChanged =
+    textSource.startsWith('transcribed:') &&
+    capture.status === 'recorded' &&
+    transcribedCrop !== null &&
+    cropSpan !== null &&
+    (Math.abs(cropSpan.startMs - transcribedCrop.startMs) > 50 || Math.abs(cropSpan.endMs - transcribedCrop.endMs) > 50);
+
+  /** Puts new text in the box, keeping the old text (and its source) for Undo. */
+  function replaceText(next: string, source: string) {
+    setSwap({ text, source: textSource, redo: false });
+    setText(next);
+    void chrome.storage.session.set({ [STATE_KEYS.textSource]: source });
+  }
+
+  function swapBack() {
+    if (!swap) return;
+    setSwap({ text, source: textSource, redo: !swap.redo });
+    setText(swap.text);
+    void chrome.storage.session.set({ [STATE_KEYS.textSource]: swap.source });
+  }
+
+  /**
+   * Runs a paid model call that replaces the text. The current text is copied to the clipboard
+   * first, while the click still counts as a user gesture, so it can always be pasted back.
+   */
+  async function runTextTool(label: string, call: () => Promise<TextToolResult>, sourceOf: (r: TextToolResult) => string, extra?: Record<string, unknown>) {
+    let copied = false;
+    if (text.trim()) {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        // Not fatal: Undo still has the old text.
+      }
+    }
+    setTool({ status: 'busy', message: label });
+    try {
+      const result = await call();
+      replaceText(result.text, sourceOf(result));
+      await chrome.storage.session.set({ [STATE_KEYS.pendingUsage]: [...pendingUsage, result.usage], ...extra });
+      const cost = result.usage.cost_usd === null ? '' : ` ($${result.usage.cost_usd.toFixed(4)})`;
+      setTool({
+        status: 'done',
+        message: `Done${cost}.${copied ? ' The previous text is on the clipboard.' : ''}`,
+      });
+    } catch (err) {
+      setTool({ status: 'error', message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  function transcribe() {
+    if (capture.status !== 'recorded') return;
+    const { recording } = capture;
+    void runTextTool(
+      'Transcribing the audio… this can take a minute.',
+      async () => {
+        const audio = await (await fetch(recording.blobUrl)).blob();
+        const form = new FormData();
+        form.append('audio', audio, 'capture.webm');
+        form.append('language', 'ru');
+        form.append('durationMs', String(Math.round(crop?.durationMs ?? recording.durationMs)));
+        if (crop && (crop.startMs > 0 || crop.endMs < crop.durationMs)) {
+          form.append('cropStartMs', String(Math.round(crop.startMs)));
+          form.append('cropEndMs', String(Math.round(crop.endMs)));
+        }
+        return api.transcribe(form);
+      },
+      (r) => `transcribed:${r.usage.model}`,
+      { [STATE_KEYS.transcribedCrop]: cropSpan },
+    );
+  }
+
+  function paragraphize() {
+    void runTextTool('Splitting into paragraphs…', () => api.paragraphize(text, 'ru'), () => textSource);
+  }
 
   async function uploadRecording() {
     if (capture.status !== 'recorded') return;
@@ -125,11 +223,15 @@ export function App() {
       }
       form.append('language', 'ru');
       form.append('targetModality', 'listening');
+      form.append('textSource', textSource);
+      if (pendingUsage.length > 0) form.append('usage', JSON.stringify(pendingUsage));
 
       const res = await fetch(`${API_BASE_URL}/api/passages`, { method: 'POST', body: form });
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
       const body = (await res.json()) as { passageId: string };
       setUpload({ status: 'done', passageId: body.passageId });
+      // Those costs now belong to the passage.
+      void chrome.storage.session.set({ [STATE_KEYS.pendingUsage]: [] });
       sendToWorker('discard-recording');
     } catch (err) {
       setUpload({ status: 'error', message: err instanceof Error ? err.message : String(err) });
@@ -143,8 +245,7 @@ export function App() {
     const end = el?.selectionEnd ?? 0;
     const next = end > start ? text.slice(0, start) + joinLineBreaks(text.slice(start, end)) + text.slice(end) : joinLineBreaks(text);
     if (next === text) return;
-    setUndoText(text);
-    setText(next);
+    replaceText(next, textSource);
   }
 
   function startRecording() {
@@ -184,7 +285,7 @@ export function App() {
             <span className="status recording">
               {capture.status === 'starting'
                 ? 'Starting…'
-                : `Recording ${elapsed}s / ${capture.maxSeconds}s`}
+                : `Recording ${minutesSeconds(elapsed)} / ${minutesSeconds(capture.maxSeconds)}`}
             </span>
           </>
         ) : (
@@ -192,6 +293,14 @@ export function App() {
             {capture.status === 'recorded' ? 'Record again' : 'Start recording'}
           </button>
         )}
+        <button
+          className="secondary push-right"
+          onClick={transcribe}
+          disabled={capture.status !== 'recorded' || toolBusy}
+          title="Write the transcript from the recording (only the cropped part) with a speech-to-text model, replacing the text below. The old text is copied to the clipboard first."
+        >
+          Transcribe audio
+        </button>
       </section>
 
       {capture.status === 'recording' && <SoundMeter />}
@@ -234,7 +343,7 @@ export function App() {
             <button
               className="link"
               onClick={() => {
-                setUndoText(null);
+                setSwap(null);
                 sendToWorker('extract-article');
               }}
               title="Read the text from the page again, replacing your edits"
@@ -249,12 +358,15 @@ export function App() {
             rows={12}
             value={text}
             onChange={(e) => {
-              setUndoText(null);
+              setSwap(null);
               setText(e.target.value);
             }}
             placeholder="The article text appears here. Trim anything that isn't spoken; keep a blank line between paragraphs."
           />
-          <div className="row">
+          {cropChanged && (
+            <p className="warning">The crop changed after transcribing, so the text may not match the audio. Transcribe again?</p>
+          )}
+          <div className="row wrap">
             <button
               className="secondary small"
               onClick={joinLines}
@@ -263,29 +375,34 @@ export function App() {
             >
               Join YouTube transcript lines
             </button>
-            {undoText !== null && (
-              <button
-                className="link"
-                onClick={() => {
-                  setText(undoText);
-                  setUndoText(null);
-                }}
-              >
-                Undo
+            <button
+              className="secondary small"
+              onClick={paragraphize}
+              disabled={!text.trim() || toolBusy}
+              title="Split the text into paragraphs with a model. Only blank lines are added; the words stay as they are. The old text is copied to the clipboard first."
+            >
+              Paragraphize
+            </button>
+            {swap !== null && (
+              <button className="link" onClick={swapBack}>
+                {swap.redo ? 'Redo' : 'Undo'}
               </button>
             )}
             <button
               className="secondary small"
-              onClick={() => {
-                setUndoText(text);
-                setText('');
-              }}
+              onClick={() => replaceText('', 'article')}
               disabled={text === ''}
               title="Clear the text box (Undo brings it back)"
             >
               Discard text
             </button>
           </div>
+          {tool.status !== 'idle' && (
+            <p className={tool.status === 'error' ? 'error' : tool.status === 'busy' ? 'meta' : 'ok'}>{tool.message}</p>
+          )}
+          {textSource.startsWith('transcribed:') && (
+            <div className="meta">Text transcribed from the audio by {textSource.slice('transcribed:'.length)}.</div>
+          )}
         </section>
       )}
 

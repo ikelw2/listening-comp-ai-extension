@@ -105,9 +105,10 @@ public sealed class Mp3ConversionService(
             Path.GetFileName(mp3), new FileInfo(mp3).Length, record?.CropStartMs, record?.CropEndMs, started.ElapsedMilliseconds);
     }
 
-    private static string Seconds(int ms) => (ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+    internal static string Seconds(int ms) => (ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static async Task<(int ExitCode, string Stderr)> RunAsync(string exe, IEnumerable<string> args, CancellationToken ct)
+    /// <summary>Runs ffmpeg (or any exe) and returns its exit code and error output. Also used by <see cref="Transcription"/>.</summary>
+    internal static async Task<(int ExitCode, string Stderr)> RunAsync(string exe, IEnumerable<string> args, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(exe)
         {

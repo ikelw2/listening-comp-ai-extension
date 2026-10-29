@@ -11,6 +11,10 @@ public sealed class PassageDocument
     public string Language { get; set; } = "";
     public string TargetModality { get; set; } = "listening";
     public string? SourceUrl { get; set; }
+
+    /// <summary>Where the transcript text came from: "article", or "transcribed:{model}". Null for older passages.</summary>
+    public string? TextSource { get; set; }
+
     public string AudioFile { get; set; } = "";
     public List<ParagraphPair> Paragraphs { get; set; } = [];
 

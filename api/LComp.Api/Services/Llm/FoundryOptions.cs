@@ -25,6 +25,24 @@ public sealed class FoundryOptions
     /// <summary>Deployment for C2, the passage check and critique. Empty means TranslationModel.</summary>
     public string ValidationModel { get; set; } = "";
 
+    /// <summary>Speech-to-text deployment for the side panel's Transcribe audio, e.g. gpt-4o-transcribe.</summary>
+    public string TranscriptionModel { get; set; } = "";
+
+    /// <summary>
+    /// The Foundry resource holding <see cref="TranscriptionModel"/>, when it isn't <see cref="Endpoint"/>
+    /// (speech-to-text models are offered in fewer regions). Empty means Endpoint.
+    /// </summary>
+    public string TranscriptionEndpoint { get; set; } = "";
+
+    /// <summary>Key for <see cref="TranscriptionEndpoint"/>, in user secrets. Empty means ApiKey.</summary>
+    public string TranscriptionApiKey { get; set; } = "";
+
+    /// <summary>api-version for the per-deployment transcription path.</summary>
+    public string TranscriptionApiVersion { get; set; } = "2025-03-01-preview";
+
+    /// <summary>Deployment that splits a transcript into paragraphs. Empty means TranslationModel.</summary>
+    public string ParagraphModel { get; set; } = "";
+
     /// <summary>
     /// Run C1 on each item in its own call (in parallel) instead of one batched call. Batched, the
     /// blind validator can read the other items' stems and options, which leak the passage's content.

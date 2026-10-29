@@ -60,16 +60,18 @@ public sealed partial class PassagePreparationService(
             Language = upload.Language,
             TargetModality = upload.TargetModality,
             SourceUrl = upload.SourceUrl,
+            TextSource = upload.TextSource,
             AudioFile = $"{id:D}{PassageFiles.Mp3}",
             Paragraphs = paragraphs.Select((p, i) => new ParagraphPair(p, translations[i])).ToList(),
-            Usage = usage,
+            // Side-panel calls made before upload (transcription, paragraphize) come first.
+            Usage = [.. upload.Usage ?? [], .. usage],
             Created = upload.Created,
         };
         await storage.SavePassageAsync(passage, ct);
 
         logger.LogInformation(
             "Prepared passage {PassageId}: {Paragraphs} paragraphs, ${CostUsd} so far",
-            id, paragraphs.Count, usage.Sum(u => u.CostUsd ?? 0).ToString("0.#####"));
+            id, paragraphs.Count, passage.Usage.Sum(u => u.CostUsd ?? 0).ToString("0.#####"));
     }
 
     /// <summary>Step 0.6: paragraphs are separated by blank lines, as the side panel shows them.</summary>
