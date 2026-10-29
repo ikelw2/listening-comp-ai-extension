@@ -21,6 +21,16 @@ p = json.load(open(passage_path, encoding="utf-8"))
 registry = {c["code"]: c for c in json.load(open(registry_path, encoding="utf-8"))["codes"]}
 points = {t["id"]: t for t in p["analysis"]["testable_points"]}
 
+# Re-running Step A replaces the analysis, and point ids restart at tp1. A candidate written
+# before the latest analysis refers to the old points, so its id can't be looked up here.
+analysis_runs = [u["at"] for u in p.get("usage", []) if u["step"] == "analysis"]
+latest_analysis = max(analysis_runs) if analysis_runs else ""
+
+
+def point_of(c):
+    """The candidate's testable point, or None when it came from an earlier, replaced analysis."""
+    return points.get(c["point_id"]) if c["created"] >= latest_analysis else None
+
 FONT = "Arial"
 base = Font(name=FONT, size=10)
 bold = Font(name=FONT, size=10, bold=True)
@@ -116,7 +126,7 @@ def issue_text(c):
     for i in c["issues"]:
         reg = registry.get(i["code"], {})
         soft_for = reg.get("soft_for_question_types") or []
-        point_type = points.get(c["point_id"], {}).get("type")
+        point_type = (point_of(c) or {}).get("type")
         hard = reg.get("tier") == "hard" and c["question_type"] not in soft_for and point_type not in soft_for
         lines.append(f"{'HARD' if hard else 'soft'} {i['code']}: {i['note']}")
     return "\n".join(lines) or "None"
@@ -159,7 +169,7 @@ fb.add_data_validation(rating_question)
 
 row = 2
 for qi, c in enumerate(p["candidates"]):
-    point = points.get(c["point_id"], {})
+    point = point_of(c)
     answers = [("Correct", c["correct"], "")] + [("Wrong", d["text"], d["type"].replace("_", " ")) for d in c["distractors"]]
     first = row
     fill = band_fill if qi % 2 else None
@@ -168,7 +178,8 @@ for qi, c in enumerate(p["candidates"]):
         values = {
             "Q": c["id"],
             "Status": STATUS_TEXT.get(c["status"], c["status"]),
-            "Point": f"{c['point_id']}: {point.get('meaning', '')}",
+            "Point": f"{c['point_id']}: {point['meaning']}" if point
+            else f"{c['point_id']} from an earlier analysis (replaced; see Evidence)",
             "Level": c["item_level"],
             "Question type": c["question_type"].replace("_", " "),
             "Question": c["stem"],
@@ -265,6 +276,7 @@ ps.column_dimensions["B"].width = 70
 ps.column_dimensions["C"].width = 70
 a = p["analysis"]
 info = [
+    ("Analysis run", f"{latest_analysis[:16].replace('T', ' ')} UTC. Questions written before this used an earlier analysis whose points were replaced; their Point column says so."),
     ("Level", f"{a['passage_level']} (supports items up to {a['max_supportable_level']}); recommended {a['recommended_question_count']} questions"),
     ("Why", a["passage_level_reason"]),
     ("Summary", a["summary_en"]),
