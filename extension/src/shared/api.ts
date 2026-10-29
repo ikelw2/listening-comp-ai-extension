@@ -51,6 +51,8 @@ export interface QuestionCandidate {
   batch: number;
   status: string;
   point_id: string;
+  /** The testable point as it was when the item was written; null for older items. */
+  point: TestablePoint | null;
   stem: string;
   correct: string;
   distractors: Distractor[];

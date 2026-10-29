@@ -86,6 +86,7 @@ public sealed class QuestionGenerator(
                 Id = $"c{nextId++}",
                 Batch = batch,
                 PointId = item.PointId,
+                Point = points.FirstOrDefault(p => p.Id == item.PointId),
                 Stem = item.Stem.Trim(),
                 Correct = item.Correct.Trim(),
                 Distractors = item.Distractors.Select(d => d with { Text = d.Text.Trim() }).ToList(),

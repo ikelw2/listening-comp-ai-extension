@@ -87,7 +87,7 @@ public sealed class QuestionPipeline(
             await ValidatePendingAsync(id, ct);
 
             var passage = await ReadAsync(id, ct);
-            var ready = passage.Candidates.FirstOrDefault(c => c.Status == CandidateStatus.Ready && InPoints(c, pointIds));
+            var ready = passage.Candidates.FirstOrDefault(c => c.Status == CandidateStatus.Ready && InPoints(passage, c, pointIds));
             if (ready is not null)
             {
                 return new NextCandidateResult(await MarkShownAsync(id, ready.Id, ct), BestAttempt: false, rounds);
@@ -104,7 +104,7 @@ public sealed class QuestionPipeline(
         int HardCount(QuestionCandidate c) => c.Issues.Count(i =>
             registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(ItemValidator.QuestionTypes(final, c)) ?? false);
         var best = final.Candidates
-            .Where(c => c.Status == CandidateStatus.Failed && c.Validation is not null && InPoints(c, pointIds))
+            .Where(c => c.Status == CandidateStatus.Failed && c.Validation is not null && InPoints(final, c, pointIds))
             .Where(c => c.Issues.All(i => i.Code != "MALFORMED"))
             .OrderBy(HardCount)
             .ThenBy(c => c.Issues.Count)
@@ -182,8 +182,16 @@ public sealed class QuestionPipeline(
         return shown!;
     }
 
-    private static bool InPoints(QuestionCandidate c, IReadOnlyList<string>? pointIds) =>
-        pointIds is not { Count: > 0 } || pointIds.Contains(c.PointId);
+    /// <summary>
+    /// Whether the item tests one of the chosen points of the current analysis. An item written
+    /// for an earlier analysis (its point copy differs from the point now under that id) never is.
+    /// </summary>
+    private static bool InPoints(PassageDocument passage, QuestionCandidate c, IReadOnlyList<string>? pointIds)
+    {
+        var current = passage.Analysis?.TestablePoints.FirstOrDefault(p => p.Id == c.PointId);
+        if (current is null || (c.Point is not null && c.Point != current)) return false;
+        return pointIds is not { Count: > 0 } || pointIds.Contains(c.PointId);
+    }
 
     private async Task<PassageDocument> ReadAsync(Guid id, CancellationToken ct) =>
         await storage.ReadPassageAsync(id, ct) ?? throw new FileNotFoundException($"Passage {id:D} has no {PassageFiles.Passage} yet.");

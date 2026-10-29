@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, type IssueCode, type NextCandidate, type Passage } from '../shared/api';
+import { toExercise } from '../shared/exercise';
 import { QuestionCard } from './QuestionCard';
 import { WaveformPlayer } from './WaveformPlayer';
 
@@ -16,6 +17,7 @@ export function PassageReview({ id }: { id: string }) {
   const [current, setCurrent] = useState<NextCandidate | null>(null);
   const [showText, setShowText] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [exported, setExported] = useState<string | null>(null);
 
   // Load the passage, polling while it's still being translated.
   useEffect(() => {
@@ -55,12 +57,21 @@ export function PassageReview({ id }: { id: string }) {
 
   const refresh = async () => setPassage(await api.getPassage(id));
 
-  const analyze = () =>
-    run('Analyzing the passage…', async () => {
+  const analyze = () => {
+    if (
+      passage?.analysis &&
+      !window.confirm(
+        'Analyze again? This replaces the testable points with a new set. Questions already written keep a copy ' +
+          "of their own point, but questions waiting in the queue won't be shown for the new points.",
+      )
+    )
+      return;
+    return run('Analyzing the passage…', async () => {
       const analysis = await api.analyze(id, modality);
       setChecked(new Set(analysis.testable_points.map((t) => t.id)));
       await refresh();
     });
+  };
 
   const nextQuestion = () =>
     run('Writing and checking questions… this can take up to a minute.', async () => {
@@ -82,6 +93,27 @@ export function PassageReview({ id }: { id: string }) {
 
   if (error && !passage) return <Page><p className="error">{error}</p></Page>;
   if (!passage) return <Page><p className="label">Waiting for the translation… this page updates by itself.</p></Page>;
+
+  // The player pairs a lesson with its audio by filename, so both are saved as {id}.*,
+  // replacing an earlier export rather than becoming "{id} (1).json".
+  const exportExercise = () =>
+    run('Exporting…', async () => {
+      const latest = (await api.getPassage(id)) ?? passage;
+      const json = JSON.stringify(toExercise(latest), null, 2);
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      try {
+        await chrome.downloads.download({ url, filename: `${id}.json`, conflictAction: 'overwrite' });
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+      setExported(`Saved ${id}.json to your Downloads folder.`);
+    });
+
+  const downloadMp3 = () =>
+    run('Downloading the MP3…', async () => {
+      await chrome.downloads.download({ url: api.mp3Url(id), filename: `${id}.mp3`, conflictAction: 'overwrite' });
+      setExported(`Saved ${id}.mp3 to your Downloads folder.`);
+    });
 
   const analysis = passage.analysis;
   const cost = passage.usage.reduce((n, u) => n + (u.cost_usd ?? 0), 0);
@@ -213,7 +245,10 @@ export function PassageReview({ id }: { id: string }) {
             <QuestionCard
               key={current.candidate.id}
               next={current}
-              pointType={analysis.testable_points.find((t) => t.id === current.candidate.point_id)?.type}
+              pointType={
+                (current.candidate.point ?? analysis.testable_points.find((t) => t.id === current.candidate.point_id))
+                  ?.type
+              }
               issueCodes={issueCodes}
               busy={!!busy}
               onAccept={accept}
@@ -243,6 +278,15 @@ export function PassageReview({ id }: { id: string }) {
               </li>
             ))}
           </ol>
+          <div className="row">
+            <button onClick={exportExercise} disabled={!!busy}>
+              Export to exercise JSON
+            </button>
+            <button className="secondary" onClick={downloadMp3} disabled={!!busy}>
+              Download MP3
+            </button>
+          </div>
+          {exported && <p className="ok">{exported}</p>}
         </section>
       )}
     </Page>

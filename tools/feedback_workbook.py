@@ -28,7 +28,10 @@ latest_analysis = max(analysis_runs) if analysis_runs else ""
 
 
 def point_of(c):
-    """The candidate's testable point, or None when it came from an earlier, replaced analysis."""
+    """The candidate's testable point, or None when it came from an earlier, replaced analysis.
+    Newer candidates carry their own copy of the point, which survives re-analysis."""
+    if c.get("point"):
+        return c["point"]
     return points.get(c["point_id"]) if c["created"] >= latest_analysis else None
 
 FONT = "Arial"

@@ -15,6 +15,14 @@ public sealed class QuestionCandidate
     public string Status { get; set; } = CandidateStatus.Pending;
 
     public string PointId { get; set; } = "";
+
+    /// <summary>
+    /// A copy of the testable point as it was when the item was written. Running Step A again
+    /// renumbers the points, so <see cref="PointId"/> alone can end up naming a different one.
+    /// Null for items written before this was added.
+    /// </summary>
+    public TestablePoint? Point { get; set; }
+
     public string Stem { get; set; } = "";
     public string Correct { get; set; } = "";
     public List<Distractor> Distractors { get; set; } = [];

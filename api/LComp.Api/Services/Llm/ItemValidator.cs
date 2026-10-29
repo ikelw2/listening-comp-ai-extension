@@ -132,7 +132,7 @@ public sealed class ItemValidator(
     /// <summary>The item's own question type and its testable point's type, e.g. "idiom".</summary>
     public static IReadOnlyList<string> QuestionTypes(PassageDocument passage, QuestionCandidate c)
     {
-        var pointType = passage.Analysis?.TestablePoints.FirstOrDefault(p => p.Id == c.PointId)?.Type;
+        var pointType = (c.Point ?? passage.Analysis?.TestablePoints.FirstOrDefault(p => p.Id == c.PointId))?.Type;
         return pointType is null ? [c.QuestionType] : [c.QuestionType, pointType];
     }
 
