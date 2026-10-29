@@ -192,10 +192,9 @@ export function App() {
       const result = await call();
       replaceText(result.text, sourceOf(result));
       await chrome.storage.session.set({ [STATE_KEYS.pendingUsage]: [...pendingUsage, result.usage], ...extra });
-      const cost = result.usage.cost_usd === null ? '' : ` ($${result.usage.cost_usd.toFixed(4)})`;
       setTool({
         status: 'done',
-        message: `Done${cost}.${copied ? ' The previous text is on the clipboard.' : ''}`,
+        message: `Done.${copied ? ' The previous text is on the clipboard.' : ''}`,
       });
     } catch (err) {
       setTool({ status: 'error', message: err instanceof Error ? err.message : String(err) });
