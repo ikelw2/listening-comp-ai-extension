@@ -168,3 +168,9 @@ dialog.confirm p {
 .row.wrap {
   flex-wrap: wrap;
 }
+
+.nudge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -197,9 +197,25 @@ export function CropEditor({ blobUrl, onChange }: { blobUrl: string; onChange: (
         onPointerUp={() => (dragging.current = null)}
         onPointerCancel={() => (dragging.current = null)}
       />
-      <div className="row crop-times">
-        <TimeInput label="Start" value={start} onCommit={(t) => moveHandle('start', Math.max(0, t))} />
-        <TimeInput label="End" value={end} onCommit={(t) => moveHandle('end', Math.min(duration, t))} />
+      <div className="row wrap crop-times">
+        <span className="nudge">
+          <button className="secondary small" title="Move the start 1 second earlier" onClick={() => moveHandle('start', Math.max(0, start - 1))}>
+            −1s
+          </button>
+          <TimeInput label="Start" value={start} onCommit={(t) => moveHandle('start', Math.max(0, t))} />
+          <button className="secondary small" title="Move the start 1 second later" onClick={() => moveHandle('start', start + 1)}>
+            +1s
+          </button>
+        </span>
+        <span className="nudge">
+          <button className="secondary small" title="Move the end 1 second earlier" onClick={() => moveHandle('end', end - 1)}>
+            −1s
+          </button>
+          <TimeInput label="End" value={end} onCommit={(t) => moveHandle('end', Math.min(duration, t))} />
+          <button className="secondary small" title="Move the end 1 second later" onClick={() => moveHandle('end', Math.min(duration, end + 1))}>
+            +1s
+          </button>
+        </span>
         <span className="meta">
           {formatTime(end - start)} of {formatTime(duration)}
         </span>

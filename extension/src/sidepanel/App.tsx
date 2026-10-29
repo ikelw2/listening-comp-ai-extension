@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type TextToolResult, type UsageRecord } from '../shared/api';
 import { API_BASE_URL } from '../shared/config';
-import { STATE_KEYS, type ArticleState, type CaptureState, type TargetTab, type WorkerRequest } from '../shared/messages';
+import { STATE_KEYS, type ArticleState, type CaptureState, type TargetTab, type VideoTime, type WorkerRequest } from '../shared/messages';
 import { ConfirmUploadDialog } from './ConfirmUploadDialog';
 import { CropEditor, type CropRange } from './CropEditor';
 import { SoundMeter } from './SoundMeter';
@@ -75,6 +75,23 @@ function openReview(passageId?: string) {
   void chrome.tabs.create({ url });
 }
 
+/**
+ * A YouTube link that opens at the given second (&t=83s), or null for other sites.
+ * Any time already in the link is replaced.
+ */
+function youTubeAt(url: string | undefined, seconds: number): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^(www|m|music)\./, '');
+    if (host !== 'youtube.com' && host !== 'youtu.be') return null;
+    u.searchParams.set('t', `${Math.floor(seconds)}s`);
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
 function countParagraphs(text: string): number {
   return text.split(/\n\s*\n/).filter((p) => p.trim() !== '').length;
 }
@@ -124,7 +141,14 @@ export function App() {
   const [crop, setCrop] = useState<CropRange | null>(null);
   const [confirming, setConfirming] = useState(false);
 
+  const videoTime = useSessionValue<VideoTime | null>(STATE_KEYS.videoTime, null);
+
   const busy = capture.status === 'starting' || capture.status === 'recording';
+  // For a YouTube video, the link points at where the kept audio starts: the video's position
+  // when recording began, plus the crop's start.
+  const videoStartSeconds = videoTime && capture.status === 'recorded' ? videoTime.seconds + (crop?.startMs ?? 0) / 1000 : null;
+  const timedUrl = videoStartSeconds === null ? null : youTubeAt(videoTime?.url ?? target?.url, videoStartSeconds);
+  const sourceUrl = timedUrl ?? target?.url;
   const toolBusy = tool.status === 'busy';
   const cropSpan: CropSpan | null =
     capture.status !== 'recorded' ? null : crop ? { startMs: crop.startMs, endMs: crop.endMs } : null;
@@ -214,7 +238,7 @@ export function App() {
       const form = new FormData();
       form.append('audio', audio, 'capture.webm');
       form.append('text', text);
-      if (target?.url) form.append('sourceUrl', target.url);
+      if (sourceUrl) form.append('sourceUrl', sourceUrl);
       // Prefer the decoded length; the recorder's wall-clock time is a little off.
       form.append('durationMs', String(crop?.durationMs ?? recording.durationMs));
       if (crop && (crop.startMs > 0 || crop.endMs < crop.durationMs)) {
@@ -311,6 +335,14 @@ export function App() {
         <section className="recorded">
           <div className="label">Drag the red handles to crop · {(capture.recording.size / 1024).toFixed(0)} KB</div>
           <CropEditor blobUrl={capture.recording.blobUrl} onChange={setCrop} />
+          {timedUrl && videoStartSeconds !== null && (
+            <div className="meta">
+              Source link starts at {minutesSeconds(Math.floor(videoStartSeconds))} in the video:{' '}
+              <a href={timedUrl} target="_blank" rel="noreferrer">
+                {timedUrl}
+              </a>
+            </div>
+          )}
           <ConfirmUploadDialog
             open={confirming}
             text={text}

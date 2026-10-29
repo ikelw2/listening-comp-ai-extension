@@ -6,6 +6,7 @@ import {
   type CaptureState,
   type OffscreenRequest,
   type TargetTab,
+  type VideoTime,
   type WorkerMessage,
 } from '../shared/messages';
 
@@ -42,7 +43,8 @@ async function handle(message: WorkerMessage): Promise<void> {
       return;
     }
     case 'offscreen-started':
-      return setState({ status: 'recording', startedAt: message.startedAt, maxSeconds: MAX_RECORDING_SECONDS });
+      await setState({ status: 'recording', startedAt: message.startedAt, maxSeconds: MAX_RECORDING_SECONDS });
+      return recordVideoTime(message.startedAt);
     case 'offscreen-stopped':
       return setState({ status: 'recorded', recording: message.recording });
     case 'offscreen-error':
@@ -61,6 +63,7 @@ async function startCapture(): Promise<void> {
   }
 
   await setState({ status: 'starting' });
+  await chrome.storage.session.set({ [STATE_KEYS.videoTime]: null });
   try {
     // A previous take may still be held by the offscreen document.
     await sendToOffscreen({ target: 'offscreen', type: 'discard' });
@@ -74,6 +77,39 @@ async function startCapture(): Promise<void> {
     }
     await setState({ status: 'error', message });
   }
+}
+
+/**
+ * Reads where the page's video (e.g. YouTube) was when recording started, so the source URL can
+ * point at that moment. It's read a little after the start, so the time since then is taken off.
+ * Pages without a video, or ones the script can't reach, just get no time.
+ */
+async function recordVideoTime(startedAt: number): Promise<void> {
+  let videoTime: VideoTime | null = null;
+  const target = await getTargetTab();
+  try {
+    if (target) {
+      const [injection] = await chrome.scripting.executeScript({
+        target: { tabId: target.id },
+        func: () => {
+          const videos = [...document.querySelectorAll('video')].filter((v) => v.duration > 0);
+          const video = videos.find((v) => !v.paused) ?? videos[0];
+          return video
+            ? { currentTime: video.currentTime, rate: video.playbackRate, paused: video.paused, readAt: Date.now(), url: location.href }
+            : null;
+        },
+      });
+      const v = injection?.result as { currentTime: number; rate: number; paused: boolean; readAt: number; url: string } | null | undefined;
+      if (v) {
+        const drift = v.paused ? 0 : ((v.readAt - startedAt) / 1000) * v.rate;
+        // The page's own URL: YouTube changes videos without a page load, so the tab URL saved at the icon click can be stale.
+        videoTime = { seconds: Math.max(0, v.currentTime - drift), url: v.url };
+      }
+    }
+  } catch {
+    // No access to the page (it navigated, or it's a chrome:// page): no video time.
+  }
+  await chrome.storage.session.set({ [STATE_KEYS.videoTime]: videoTime });
 }
 
 /** Extracts on the first icon click for a page, so a later click doesn't undo the user's trimming. */

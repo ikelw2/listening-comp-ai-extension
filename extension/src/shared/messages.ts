@@ -49,6 +49,17 @@ export type CaptureState =
   | { status: 'recorded'; recording: Recording }
   | { status: 'error'; message: string };
 
+/**
+ * Where the page's video was when recording started, kept under STATE_KEYS.videoTime.
+ * Used to add the start time to a YouTube source URL (&t=83s).
+ */
+export interface VideoTime {
+  /** The video's position, in seconds, at the moment the recording started. */
+  seconds: number;
+  /** The page's URL when it was read (YouTube switches videos without reloading). */
+  url?: string;
+}
+
 /** Result of the last article extraction, kept under STATE_KEYS.article. */
 export type ArticleState =
   | ({ status: 'ok'; tabId: number; extractedAt: number } & ExtractedArticle)
@@ -66,4 +77,6 @@ export const STATE_KEYS = {
   pendingUsage: 'pendingUsage',
   /** The crop the current transcript was made from, to warn when the crop changes afterwards. */
   transcribedCrop: 'transcribedCrop',
+  /** VideoTime of the current recording; null when the page had no playing video. */
+  videoTime: 'videoTime',
 } as const;
