@@ -108,6 +108,25 @@ function joinLineBreaks(text: string): string {
     .join('');
 }
 
+/**
+ * The file's length from its metadata, in milliseconds; 1 when the browser can't tell
+ * (MediaRecorder WebM files often report no duration). The API only logs it.
+ */
+function durationMs(file: File): Promise<number> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    const done = (ms: number) => {
+      URL.revokeObjectURL(url);
+      resolve(ms);
+    };
+    audio.onloadedmetadata = () => done(Number.isFinite(audio.duration) ? Math.max(1, Math.round(audio.duration * 1000)) : 1);
+    audio.onerror = () => done(1);
+    audio.preload = 'metadata';
+    audio.src = url;
+  });
+}
+
 /** 75 → "1:15". */
 function minutesSeconds(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -130,6 +149,7 @@ export function App() {
   const article = useSessionValue<ArticleState | null>(STATE_KEYS.article, null);
   const [text, setText] = useArticleText();
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const textSource = useSessionValue<string>(STATE_KEYS.textSource, 'article');
   const pendingUsage = useSessionValue<UsageRecord[]>(STATE_KEYS.pendingUsage, []);
   const transcribedCrop = useSessionValue<CropSpan | null>(STATE_KEYS.transcribedCrop, null);
@@ -220,6 +240,26 @@ export function App() {
       },
       (r) => `transcribed:${r.usage.model}`,
       { [STATE_KEYS.transcribedCrop]: cropSpan },
+    );
+  }
+
+  /**
+   * Transcribes an MP3 or WebM picked from disk into the text box. The file is only used for the
+   * transcript; the passage's audio is still the tab recording.
+   */
+  function transcribeFile(file: File) {
+    void runTextTool(
+      `Transcribing ${file.name}… this can take a minute.`,
+      async () => {
+        const form = new FormData();
+        form.append('audio', file, file.name);
+        form.append('language', 'ru');
+        form.append('durationMs', String(await durationMs(file)));
+        return api.transcribe(form);
+      },
+      (r) => `transcribed:${r.usage.model}`,
+      // No crop applies to a file, so there's nothing to compare later crops against.
+      { [STATE_KEYS.transcribedCrop]: null },
     );
   }
 
@@ -414,6 +454,25 @@ export function App() {
             >
               Paragraphize
             </button>
+            <button
+              className="secondary small"
+              onClick={() => fileRef.current?.click()}
+              disabled={toolBusy}
+              title="Pick an MP3 or WebM file and write its transcript with a speech-to-text model, replacing the text. The old text is copied to the clipboard first. The file isn't uploaded as the passage's audio."
+            >
+              Transcribe file…
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".mp3,.webm,audio/mpeg,audio/webm,video/webm"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = ''; // so picking the same file again still fires
+                if (file) transcribeFile(file);
+              }}
+            />
             {swap !== null && (
               <button className="link" onClick={swapBack}>
                 {swap.redo ? 'Redo' : 'Undo'}
