@@ -25,10 +25,18 @@ public sealed class QuestionPipeline(
     /// <summary>The first Step B call plus PLAN.md's "at most 2 more times".</summary>
     private const int MaxGenerationRounds = 3;
 
+    /// <summary>Step B on one point, picked from the checked points the way <see cref="NextAsync"/> picks.</summary>
     public async Task<List<QuestionCandidate>> GenerateAsync(Guid id, IReadOnlyList<string>? pointIds, int count, CancellationToken ct)
     {
         var passage = await ReadAsync(id, ct);
-        var (candidates, usage) = await generator.GenerateAsync(passage, pointIds, count, ct);
+        var (_, trackPoints) = PickTrack(passage, pointIds);
+        return await GenerateAsync(id, PickPoint(passage, trackPoints), count, ct);
+    }
+
+    private async Task<List<QuestionCandidate>> GenerateAsync(Guid id, TestablePoint point, int count, CancellationToken ct)
+    {
+        var passage = await ReadAsync(id, ct);
+        var (candidates, usage) = await generator.GenerateAsync(passage, point, count, ct);
 
         await storage.UpdatePassageAsync(id, p =>
         {
@@ -41,8 +49,8 @@ public sealed class QuestionPipeline(
         }, ct);
 
         logger.LogInformation(
-            "Step B for passage {PassageId}: {Count} candidates, {Failed} malformed",
-            id, candidates.Count, candidates.Count(c => c.Status == CandidateStatus.Failed));
+            "Step B for passage {PassageId}, point {PointId} ({Track}): {Count} candidates, {Failed} malformed",
+            id, point.Id, PointTracks.Of(point), candidates.Count, candidates.Count(c => c.Status == CandidateStatus.Failed));
         return candidates;
     }
 
@@ -76,18 +84,22 @@ public sealed class QuestionPipeline(
     }
 
     /// <summary>
-    /// The next item for review: the oldest ready candidate, validating and generating as needed.
+    /// The next item for review. Picks a track at random among those with checked points (leaning
+    /// toward tracks with no accepted question yet), then shows the oldest ready candidate in that
+    /// track, validating and generating on a random checked point of the track as needed.
     /// Marks it shown, so calling again acts as Regenerate.
     /// </summary>
     public async Task<NextCandidateResult> NextAsync(Guid id, IReadOnlyList<string>? pointIds, CancellationToken ct)
     {
+        var (track, trackPoints) = PickTrack(await ReadAsync(id, ct), pointIds);
+        logger.LogInformation("Passage {PassageId}: next question from the {Track} track", id, track);
         var rounds = 0;
         while (true)
         {
             await ValidatePendingAsync(id, ct);
 
             var passage = await ReadAsync(id, ct);
-            var ready = passage.Candidates.FirstOrDefault(c => c.Status == CandidateStatus.Ready && InPoints(passage, c, pointIds));
+            var ready = passage.Candidates.FirstOrDefault(c => c.Status == CandidateStatus.Ready && InPoints(passage, c, trackPoints));
             if (ready is not null)
             {
                 return new NextCandidateResult(await MarkShownAsync(id, ready.Id, ct), BestAttempt: false, rounds);
@@ -95,7 +107,7 @@ public sealed class QuestionPipeline(
 
             if (rounds == MaxGenerationRounds) break;
             rounds++;
-            await GenerateAsync(id, pointIds, 3, ct);
+            await GenerateAsync(id, PickPoint(passage, trackPoints), 3, ct);
         }
 
         // Nothing passed. Show the failed item with the fewest hard problems, never a broken one.
@@ -104,7 +116,7 @@ public sealed class QuestionPipeline(
         int HardCount(QuestionCandidate c) => c.Issues.Count(i =>
             registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(ItemValidator.QuestionTypes(final, c)) ?? false);
         var best = final.Candidates
-            .Where(c => c.Status == CandidateStatus.Failed && c.Validation is not null && InPoints(final, c, pointIds))
+            .Where(c => c.Status == CandidateStatus.Failed && c.Validation is not null && InPoints(final, c, trackPoints))
             .Where(c => c.Issues.All(i => i.Code != "MALFORMED"))
             .OrderBy(HardCount)
             .ThenBy(c => c.Issues.Count)
@@ -186,11 +198,55 @@ public sealed class QuestionPipeline(
     /// Whether the item tests one of the chosen points of the current analysis. An item written
     /// for an earlier analysis (its point copy differs from the point now under that id) never is.
     /// </summary>
-    private static bool InPoints(PassageDocument passage, QuestionCandidate c, IReadOnlyList<string>? pointIds)
+    private static bool InPoints(PassageDocument passage, QuestionCandidate c, IReadOnlyList<string> pointIds)
     {
         var current = passage.Analysis?.TestablePoints.FirstOrDefault(p => p.Id == c.PointId);
-        if (current is null || (c.Point is not null && c.Point != current)) return false;
-        return pointIds is not { Count: > 0 } || pointIds.Contains(c.PointId);
+        if (current is null || (c.Point is not null && !c.Point.SamePointAs(current))) return false;
+        return pointIds.Contains(c.PointId);
+    }
+
+    /// <summary>
+    /// A random track among those with checked points, weighted 2 for a track no accepted question
+    /// comes from yet and 1 otherwise; returns it with its checked point ids.
+    /// </summary>
+    private static (string Track, List<string> PointIds) PickTrack(PassageDocument passage, IReadOnlyList<string>? pointIds)
+    {
+        var analysis = passage.Analysis ?? throw new InvalidOperationException("Run Step A (analysis) first.");
+        var byTrack = analysis.TestablePoints
+            .Where(p => pointIds is not { Count: > 0 } || pointIds.Contains(p.Id))
+            .GroupBy(PointTracks.Of)
+            .ToDictionary(g => g.Key, g => g.Select(p => p.Id).ToList());
+        if (byTrack.Count == 0) throw new InvalidOperationException("None of the given point ids are in the analysis.");
+
+        var acceptedTracks = AcceptedPoints(passage).Select(PointTracks.Of).ToHashSet();
+        var track = Weighted(byTrack.Keys.ToList(), t => acceptedTracks.Contains(t) ? 1 : 2);
+        return (track, byTrack[track]);
+    }
+
+    /// <summary>A random point of the given ids, weighted 2 if no accepted question tests it yet and 1 otherwise.</summary>
+    private static TestablePoint PickPoint(PassageDocument passage, IReadOnlyList<string> pointIds)
+    {
+        var points = passage.Analysis!.TestablePoints.Where(p => pointIds.Contains(p.Id)).ToList();
+        var accepted = AcceptedPoints(passage).Select(p => p.Id).ToHashSet();
+        return Weighted(points, p => accepted.Contains(p.Id) ? 1 : 2);
+    }
+
+    /// <summary>The points of the passage's accepted questions, as copied when each was written.</summary>
+    private static IEnumerable<TestablePoint> AcceptedPoints(PassageDocument passage) =>
+        passage.Questions
+            .Select(q => passage.Candidates.FirstOrDefault(c => c.Id == q.CandidateId)?.Point
+                ?? passage.Analysis?.TestablePoints.FirstOrDefault(p => p.Id == q.PointId))
+            .OfType<TestablePoint>();
+
+    private static T Weighted<T>(IReadOnlyList<T> items, Func<T, int> weight)
+    {
+        var roll = Random.Shared.Next(items.Sum(weight));
+        foreach (var item in items)
+        {
+            roll -= weight(item);
+            if (roll < 0) return item;
+        }
+        return items[^1];
     }
 
     private async Task<PassageDocument> ReadAsync(Guid id, CancellationToken ct) =>

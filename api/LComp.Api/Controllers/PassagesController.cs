@@ -102,8 +102,9 @@ public sealed class PassagesController(
     }
 
     /// <summary>
-    /// Step A: analyzes the passage (levels, question count, summary, testable points), saves the
-    /// result as the passage's "analysis", and returns it. Running it again replaces the analysis.
+    /// Step A: analyzes the passage in three tracks (big picture, sequence, specific: levels,
+    /// question count, summary, testable points with their material), saves the result as the
+    /// passage's "analysis", and returns it. Running it again replaces the analysis.
     /// </summary>
     [HttpPost("{id:guid}/analysis")]
     [ProducesResponseType<PassageAnalysis>(StatusCodes.Status200OK)]
@@ -130,7 +131,7 @@ public sealed class PassagesController(
 
         var modality = request?.TargetModality ?? passage.TargetModality;
         PassageAnalysis analysis;
-        UsageRecord usage;
+        List<UsageRecord> usage;
         try
         {
             // The model call runs outside the passage lock; only the save takes it.
@@ -146,7 +147,7 @@ public sealed class PassagesController(
         {
             p.TargetModality = modality;
             p.Analysis = analysis;
-            p.Usage.Add(usage);
+            p.Usage.AddRange(usage);
             return Task.CompletedTask;
         }, ct);
 

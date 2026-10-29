@@ -19,7 +19,8 @@ public sealed record LevelGuideRow(List<string> Levels, string Tests, string Que
 
 public sealed record DistractorTypeList(string Version, List<DistractorType> Types);
 
-public sealed record DistractorType(string Type, string Description, string SuitsLevels);
+/// <param name="Proximity">close (preferred) or far (opposites, negations, invented: at most one per item).</param>
+public sealed record DistractorType(string Type, string Description, string SuitsLevels, string? Proximity = null);
 
 public sealed record IssueCodeRegistry(string RegistryVersion, List<IssueCode> Codes);
 
@@ -45,7 +46,9 @@ public sealed record IssueCode(
 
 public sealed record ExampleList(string Version, List<ExampleItem> Examples);
 
-public sealed record ExampleItem(string SourceId, string Context, string Stem, string Correct, List<string> Distractors);
+/// <param name="Track">general, sequence, or specific; the writer gets its own track's examples first.</param>
+/// <param name="Why">What makes the item good, in a sentence.</param>
+public sealed record ExampleItem(string SourceId, string Context, string Stem, string Correct, List<string> Distractors, string? Track = null, string? Why = null);
 
 /// <summary>Reads the prompt templates, language profiles, and registries kept under Content/.</summary>
 public sealed class ContentFiles(IHostEnvironment env)

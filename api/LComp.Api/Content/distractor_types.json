@@ -1,21 +1,126 @@
 {
-  "version": "1.0",
+  "version": "2.0",
+  "note": "Close types first; the writer prefers them. Far types are allowed at most once per item (TOO_MANY_FAR).",
   "types": [
-    { "type": "wrong_number_time", "description": "changes a number, date, time, or quantity", "suits_levels": "1 to 2" },
-    { "type": "wrong_attribution", "description": "gives a detail to the wrong person, place, or group", "suits_levels": "1 to 2+" },
-    { "type": "sequence_error", "description": "puts events in the wrong order", "suits_levels": "1+ to 2" },
-    { "type": "true_but_irrelevant", "description": "is true per the passage but doesn't answer the question", "suits_levels": "2 to 3" },
-    { "type": "narrowing", "description": "covers only part of the main idea", "suits_levels": "2 to 2+" },
-    { "type": "overgeneralization", "description": "turns a limited claim into an absolute one", "suits_levels": "2 to 3" },
-    { "type": "negation_flip", "description": "misses or adds a negation", "suits_levels": "2 to 3" },
-    { "type": "cause_effect_reversal", "description": "swaps cause and effect", "suits_levels": "2 to 2+" },
-    { "type": "outside_knowledge", "description": "sounds right from general knowledge but isn't stated", "suits_levels": "2 to 3" },
-    { "type": "topic_word_overlap", "description": "mentions words the learner will recognize, in a wrong claim", "suits_levels": "1+ to 2+" },
-    { "type": "hypothetical_as_fact", "description": "treats a possibility or condition as something that happened", "suits_levels": "2+ to 3" },
-    { "type": "reported_vs_own_view", "description": "confuses a view the speaker reports with the speaker's own", "suits_levels": "2+ to 3" },
-    { "type": "opposite_stance", "description": "reverses the speaker's attitude or opinion", "suits_levels": "2+ to 3+" },
-    { "type": "literal_idiom", "description": "takes an idiom or figure of speech literally", "suits_levels": "3 to 3+" },
-    { "type": "tone_misread", "description": "takes irony, sarcasm, or politeness at face value", "suits_levels": "3 to 3+" },
-    { "type": "invented", "description": "plausible in relation to the passage, but not built on any type above (allowed when the passage doesn't support three strong distractors)", "suits_levels": "any" }
+    {
+      "type": "partial_truth",
+      "description": "is partly true: the right act or idea with the wrong reason, object, or detail",
+      "suits_levels": "2 to 3+",
+      "proximity": "close"
+    },
+    {
+      "type": "degree_shift",
+      "description": "shifts the degree or intensity: most vs. all, concerned vs. alarmed, often vs. always",
+      "suits_levels": "2 to 3+",
+      "proximity": "close"
+    },
+    {
+      "type": "wrong_reason",
+      "description": "gives the right event or attitude but the wrong reason or motive",
+      "suits_levels": "2 to 3",
+      "proximity": "close"
+    },
+    {
+      "type": "scope_shift",
+      "description": "is a little too narrow or too broad for what the passage says",
+      "suits_levels": "2 to 3",
+      "proximity": "close"
+    },
+    {
+      "type": "misattribution",
+      "description": "gives a real detail from the passage to the wrong person, place, or thing",
+      "suits_levels": "1 to 2+",
+      "proximity": "close"
+    },
+    {
+      "type": "blended_detail",
+      "description": "combines two real details from the passage into a claim it doesn't make",
+      "suits_levels": "2 to 3",
+      "proximity": "close"
+    },
+    {
+      "type": "scene_alternative",
+      "description": "fits the situation and could have happened, but didn't (the tiger broke into a yard, not a home)",
+      "suits_levels": "1 to 2+",
+      "proximity": "close"
+    },
+    {
+      "type": "anecdote_as_whole",
+      "description": "takes the point of one example or paragraph as the point of the whole",
+      "suits_levels": "2+ to 3+",
+      "proximity": "close"
+    },
+    {
+      "type": "true_but_irrelevant",
+      "description": "is true per the passage but doesn't answer the question",
+      "suits_levels": "2 to 3",
+      "proximity": "close"
+    },
+    {
+      "type": "topic_word_overlap",
+      "description": "uses the passage's own words in a slightly wrong claim",
+      "suits_levels": "1+ to 2+",
+      "proximity": "close"
+    },
+    {
+      "type": "reported_vs_own_view",
+      "description": "confuses a view the speaker reports with the speaker's own",
+      "suits_levels": "2+ to 3",
+      "proximity": "close"
+    },
+    {
+      "type": "hypothetical_as_fact",
+      "description": "treats a possibility or condition as something that happened",
+      "suits_levels": "2+ to 3",
+      "proximity": "close"
+    },
+    {
+      "type": "literal_reading",
+      "description": "takes an idiom, irony, understatement, or politeness at face value",
+      "suits_levels": "3 to 3+",
+      "proximity": "close"
+    },
+    {
+      "type": "sequence_error",
+      "description": "swaps two neighbouring steps in an order of events",
+      "suits_levels": "1+ to 2+",
+      "proximity": "close"
+    },
+    {
+      "type": "cause_effect_reversal",
+      "description": "links real events with the wrong cause or effect",
+      "suits_levels": "2 to 2+",
+      "proximity": "close"
+    },
+    {
+      "type": "wrong_number_time",
+      "description": "changes a number, date, time, or quantity to another plausible one, ideally one from the passage",
+      "suits_levels": "1 to 2",
+      "proximity": "close"
+    },
+    {
+      "type": "outside_knowledge",
+      "description": "sounds right from general knowledge but isn't what the passage says",
+      "suits_levels": "2 to 3",
+      "proximity": "close"
+    },
+    {
+      "type": "opposite_stance",
+      "description": "reverses the speaker's attitude or opinion (far: at most one per item)",
+      "suits_levels": "2+ to 3+",
+      "proximity": "far"
+    },
+    {
+      "type": "negation_flip",
+      "description": "misses or adds a negation (far: at most one per item)",
+      "suits_levels": "2 to 3",
+      "proximity": "far"
+    },
+    {
+      "type": "invented",
+      "description": "not built from the passage; only when the passage has nothing to draw on (far: at most one per item)",
+      "suits_levels": "any",
+      "proximity": "far"
+    }
   ]
 }

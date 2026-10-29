@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
-import { api, ApiError, type IssueCode, type NextCandidate, type Passage } from '../shared/api';
+import { api, ApiError, type IssueCode, type NextCandidate, type Passage, type Track } from '../shared/api';
 import { toExercise } from '../shared/exercise';
 import { QuestionCard } from './QuestionCard';
 import { WaveformPlayer } from './WaveformPlayer';
 
 const POLL_MS = 3000;
+
+const TRACKS: { track: Track; label: string }[] = [
+  { track: 'general', label: 'Big picture' },
+  { track: 'sequence', label: 'Sequence and cause' },
+  { track: 'specific', label: 'Specific' },
+];
 
 /** Step A, then Steps B and C one question at a time, for one passage. */
 export function PassageReview({ id }: { id: string }) {
@@ -188,27 +194,46 @@ export function PassageReview({ id }: { id: string }) {
                 None
               </button>
             </div>
-            <ul className="points">
-              {analysis.testable_points.map((t) => (
-                <li key={t.id}>
-                  <label className="check">
-                    <input type="checkbox" checked={checked.has(t.id)} onChange={() => togglePoint(t.id)} />
-                    <span>
-                      <span className="meta">
-                        {t.id} · level {t.suggested_level} · {t.type.replace(/_/g, ' ')} · {t.explicitness}
-                      </span>
-                      <br />
-                      {t.meaning}
-                      <br />
-                      <span className="span" lang="ru">
-                        «{t.span}»
-                      </span>
-                      {t.translation_note && <span className="meta"> Translation note: {t.translation_note}</span>}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            {TRACKS.map(({ track, label }) => {
+              const points = analysis.testable_points.filter((t) => (t.track ?? 'specific') === track);
+              // A track with no points produces no questions, so it isn't shown.
+              if (points.length === 0) return null;
+              return (
+                <div key={track} className="track">
+                  <h3>
+                    {label} <span className="meta">({points.filter((t) => checked.has(t.id)).length} of {points.length} checked)</span>
+                  </h3>
+                  <ul className="points">
+                    {points.map((t) => (
+                      <li key={t.id}>
+                        <label className="check">
+                          <input type="checkbox" checked={checked.has(t.id)} onChange={() => togglePoint(t.id)} />
+                          <span>
+                            <span className="meta">
+                              {t.id} · level {t.suggested_level} · {t.type.replace(/_/g, ' ')} · {t.explicitness}
+                            </span>
+                            <br />
+                            {t.meaning}
+                            <br />
+                            <span className="span" lang="ru">
+                              «{t.span}»
+                            </span>
+                            {t.translation_note && <span className="meta"> Translation note: {t.translation_note}</span>}
+                            {t.material?.ladder && (
+                              <span className="meta">
+                                {' '}
+                                Ask at: {t.material.ladder.ask_at}
+                                {t.material.ladder.act && ` (${t.material.ladder.act})`}
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
           </>
         )}
       </section>

@@ -113,6 +113,21 @@ export function QuestionCard({
           )}
           {c.issues.length === 0 && <p className="ok">No warnings.</p>}
 
+          {c.distractors.some((d) => d.close_because) && (
+            <ul className="reasons">
+              {c.distractors.map((d) => (
+                <li key={d.text}>
+                  <strong>{d.text}</strong>
+                  <span className="meta"> · {d.type.replace(/_/g, ' ')}</span>
+                  <br />
+                  <span className="meta">Close because:</span> {d.close_because}
+                  <br />
+                  <span className="meta">Wrong because:</span> {d.wrong_because}
+                </li>
+              ))}
+            </ul>
+          )}
+
           <p className="explanation">
             <span className="label">Learner explanation</span> {c.explanation_for_learner}
           </p>

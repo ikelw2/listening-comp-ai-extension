@@ -1,48 +1,156 @@
 {
-  "version": "1.0",
-  "note": "Approved items from samples/approved_sample_questions. The Step B prompt uses the first few; order them best first. Fields follow the Step B item format where known.",
+  "version": "2.0",
+  "note": "Approved items from samples/approved_sample_questions (the reviewer's 2022-2023 lessons). Each has a track; the Step B writer gets its own track's examples first, in file order (best first). 'why' says what makes the item good.",
   "examples": [
     {
       "source_id": "20221212",
       "context": "TV report on two welders: an underwater welder who loves the risk of his job, and a man who welds sculptures as a hobby.",
       "stem": "What do the two individuals have in common?",
       "correct": "found passion for an activity",
-      "distractors": ["interest in steampunk", "their psychology of overcoming risk", "did something for a close friend"]
+      "distractors": [
+        "interest in steampunk",
+        "their psychology of overcoming risk",
+        "did something for a close friend"
+      ],
+      "track": "general"
     },
     {
       "source_id": "20221221",
       "context": "News report: someone professionally sawed down a blue spruce in Riga but left it; residents suspect the neighboring parking lot; the city will inspect the site and check whether a felling permit was needed.",
       "stem": "What is most likely to happen in the future?",
       "correct": "Investigate rules for cutting down trees",
-      "distractors": ["Interview of professional lumber workers", "Criminal referral of parking lot administrator Lantrax", "Riga Department of Public Works removes the tree"]
+      "distractors": [
+        "Interview of professional lumber workers",
+        "Criminal referral of parking lot administrator Lantrax",
+        "Riga Department of Public Works removes the tree"
+      ],
+      "track": "general"
     },
     {
       "source_id": "20230106",
       "context": "News report: the Supreme Court upheld the conviction of Jurmala's mayor for falsifying a business-trip order to cover an unjustified absence; he says he never faked anything but cannot challenge the decision.",
       "stem": "What does the report imply about Gatis Truksnis?",
       "correct": "He lied to his employer",
-      "distractors": ["He will not resign", "He was paid for someone else's trip", "He went on an unauthorized business trip"]
+      "distractors": [
+        "He will not resign",
+        "He was paid for someone else's trip",
+        "He went on an unauthorized business trip"
+      ],
+      "track": "general"
     },
     {
       "source_id": "20221212",
       "context": "Same welding report; a hobbyist first welded scraps \"ради забавы\" before designing pieces carefully.",
       "stem": "At 1:37 what is meant by the phrase ради забавы?",
       "correct": "for fun",
-      "distractors": ["to renew", "to remember", "to forget"]
+      "distractors": [
+        "to renew",
+        "to remember",
+        "to forget"
+      ],
+      "track": "specific"
     },
     {
       "source_id": "20230106",
       "context": "Same Jurmala mayor report.",
       "stem": "Select the most accurate statement.",
       "correct": "He appealed the case",
-      "distractors": ["He pleaded guilty", "He will lose his position in parliament", "His co-conspirator testified against him"]
+      "distractors": [
+        "He pleaded guilty",
+        "He will lose his position in parliament",
+        "His co-conspirator testified against him"
+      ],
+      "track": "specific"
     },
     {
       "source_id": "20221221",
       "context": "Same Riga spruce report.",
       "stem": "Select the most accurate statement.",
       "correct": "The tree had enemies",
-      "distractors": ["Someone felled a tree to sell wood", "Wind blew over a tree", "A train knocked over a tree"]
+      "distractors": [
+        "Someone felled a tree to sell wood",
+        "Wind blew over a tree",
+        "A train knocked over a tree"
+      ],
+      "track": "specific"
+    },
+    {
+      "source_id": "20221211",
+      "track": "specific",
+      "context": "News report: an Amur tigress came out of the taiga into a village, wandered the plots, broke into a yard and knocked down a fence; residents ringed her with cars until specialists arrived and escorted her back to the forest.",
+      "stem": "Select the most accurate statement.",
+      "correct": "Property was damaged",
+      "distractors": [
+        "It entered a home",
+        "People ran away",
+        "Shots were fired"
+      ],
+      "why": "Every option is something that could happen when a tiger walks into a village; only one did. 'It entered a home' is a near miss: she broke into a yard."
+    },
+    {
+      "source_id": "20221211",
+      "track": "specific",
+      "context": "Same tigress report: while the specialists were on their way, the residents themselves set up a ring of cars to contain her.",
+      "stem": "Select the most accurate statement.",
+      "correct": "Residents took the initiative",
+      "distractors": [
+        "Specialists trapped a predator",
+        "The visitor is unlikely to return",
+        "Similar incidents are expected more frequently"
+      ],
+      "why": "The key names what the residents did, not the cars. 'Specialists trapped a predator' gives the residents' act to the specialists, who only escorted her away."
+    },
+    {
+      "source_id": "20221210",
+      "track": "specific",
+      "context": "News report: a police officer guarding the Baikonur cosmodrome walked on thin ice and swam against a fast current to pull a drowning woman from the icy Syr Darya; her sheepskin coat dragged her down; she has severe hypothermia but will live.",
+      "stem": "Select the most accurate statement.",
+      "correct": "An individual couldn't get to safety on their own",
+      "distractors": [
+        "An individual was discovered in an off-limits area",
+        "Police saved a life, but the victim received burns",
+        "A young boy helped police to save a life"
+      ],
+      "why": "The key abstracts 'the coat pulled her down like a stone'. 'Police saved a life, but the victim received burns' is right except for one detail (hypothermia, not burns)."
+    },
+    {
+      "source_id": "20221228",
+      "track": "general",
+      "context": "Report on a rally in Vienna demanding neutrality and an end to sanctions on Russia; a former vice-chancellor says sanctions hurt Europeans through rising prices and warns of social tension; the report then cuts to similar protests in Sofia, Bulgaria.",
+      "stem": "Why does the report mention both Austria and Bulgaria?",
+      "correct": "To paint a similar picture of discontent",
+      "distractors": [
+        "To argue that sanctions are backfiring",
+        "To justify peaceful economic solutions",
+        "To explain differences between protests"
+      ],
+      "why": "Asks about the function of a part. 'To argue that sanctions are backfiring' is what a speaker in the report says, not why the report shows two countries."
+    },
+    {
+      "source_id": "20230204",
+      "track": "general",
+      "context": "Report: Pskov residents lay flowers by a banner of the Riga liberators' memorial near the Latvian consulate; a man whose father helped liberate the Baltics calls the memorial's removal an infamy that humiliates the memory of the dead and human dignity.",
+      "stem": "How does the man feel?",
+      "correct": "Angry",
+      "distractors": [
+        "Proud",
+        "Humiliated",
+        "Hopeful"
+      ],
+      "why": "Neighbouring emotions. 'Humiliated' uses his own word, but he says the act humiliates others' memory; he himself is indignant. 'Proud' fits his father's story."
+    },
+    {
+      "source_id": "20230319",
+      "track": "specific",
+      "context": "Report: Riga plans to kill about a hundred of the city's beavers for damaging trees and property; the city keeps and even feeds a calm family of two or three beavers in the City Canal; a petition against the cull has enough signatures to be considered.",
+      "stem": "How many beavers' 'days are numbered'?",
+      "correct": "About a hundred",
+      "distractors": [
+        "Thousands",
+        "One family of two or three",
+        "None, now that the initiative has passed"
+      ],
+      "why": "'One family of two or three' is a real number from elsewhere in the passage, attached to the wrong group; 'None, now that the initiative has passed' treats a petition as a decision."
     }
   ]
 }

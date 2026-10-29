@@ -15,6 +15,21 @@ export interface PassageSummary {
   cost_usd: number;
 }
 
+export type Track = 'general' | 'sequence' | 'specific';
+
+export interface NearMiss {
+  text: string;
+  close_because: string;
+  wrong_because: string;
+}
+
+export interface PointMaterial {
+  evidence: string[] | null;
+  events: { event: string; span: string; marker: string | null }[] | null;
+  ladder: { words: string | null; paraphrase: string | null; act: string | null; purpose: string | null; ask_at: string } | null;
+  near_misses: NearMiss[];
+}
+
 export interface TestablePoint {
   id: string;
   span: string;
@@ -23,6 +38,9 @@ export interface TestablePoint {
   explicitness: string;
   suggested_level: string;
   translation_note: string | null;
+  /** Null for analyses made before the three tracks; those count as specific. */
+  track: Track | null;
+  material: PointMaterial | null;
 }
 
 export interface PassageAnalysis {
@@ -39,6 +57,9 @@ export interface PassageAnalysis {
 export interface Distractor {
   text: string;
   type: string;
+  /** How it comes close to the truth, and where the passage shows it falls short (newer items only). */
+  close_because?: string | null;
+  wrong_because?: string | null;
 }
 
 export interface ItemIssue {

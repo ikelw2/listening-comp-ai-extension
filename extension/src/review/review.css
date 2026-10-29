@@ -363,3 +363,16 @@ a {
     transition: none;
   }
 }
+
+.track h3 {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+
+.reasons {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

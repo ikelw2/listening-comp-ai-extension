@@ -304,6 +304,332 @@ The codes live in one file, `issue_codes.json`, which the validator prompt and t
 - `POST /api/passages/{id}/candidates/next` is the retry logic: it validates what's pending, returns the oldest `ready` item and marks it `shown` (calling again is Regenerate), and when none is ready runs Step B and C again, at most 3 Step B calls per request. If still nothing passes, it returns the failed item with the fewest hard issues, flagged `best_attempt`.
 - Step C costs about $0.004 for a batch of 3.
 
+## Three-track redesign (draft for review, 2026-10-29)
+
+**Status: built 2026-10-29.** As built, differing from the draft below:
+
+- A1 (big picture) and A3 (Step A) run side by side, then A2 (sequence) and A3b (specific material) side by side; A2 still sees A1's points and A3b sees A3's.
+- Word-meaning points from A3b are their own points (`w1`, `w2`…) in the Specific track. Point ids: `g` big picture, `s` sequence, `p` specific, `w` word meaning.
+- A3b writes its near misses in English, as answer options; the first test run wrote them as Russian rewrites.
+- The writer writes *up to* 3 items per point (fewer for a narrow point) and keeps every item on its point; the first test run drifted to other points.
+- `DISTRACTORS_TOO_EASY` is reported by the critique as a code, counting only options that are absurd, unrelated, or the plain opposite. A first wording fired on every item.
+- On the bbbd1845 test passage: analysis 5.3¢ and 42–154 s; one round of up to 3 items (write + check) about 1.4¢. Most failures were `ANSWERABLE_WITHOUT_PASSAGE`: the blind validator knows a lot about Montaigne. It replaces the single Step A → Step B path with three tracks, each with its own analysis and its own question writer, so that questions abstract away from the passage's words and wrong answers sit close to the right one.
+
+### Why
+
+Step A's testable points were good. The questions built on them were too easy:
+
+- Correct answers echoed the passage, so a learner who caught one phrase could match it.
+- Wrong answers were mostly opposites of the truth or "invented" ideas unconnected to the passage, so they gave themselves away.
+- Step B had to invent the answer wording and all three wrong answers in one go, with no prepared material.
+
+### Item-writing principles (the reviewer's rules)
+
+These apply to every track. They are written for a high-stakes test in the DLPT tradition, not a practice app.
+
+1. **Abstract, don't quote.** The correct answer paraphrases. Better still, it names what the speaker is *doing*: the speaker calls an author "revolutionary", so the item asks about his *praise*, not his adjective. A question about what was meant is harder and fairer than one about what was said.
+2. **Close, not opposite.** Wrong answers sit near the right one: partly true, a neighbouring attitude, a shifted scope, the right act for the wrong reason, a real detail from elsewhere in the passage. At least two of the three must be close; one may be easier or a little out of place. A black-and-white opposite of the key ("did 100%" when the passage says "0%") is never used.
+3. **Built from the passage.** Wrong answers reuse the passage's own content and situation. Invented ideas are a last resort, only when the passage has nothing to draw on.
+4. **One clearly best answer.** Wrong answers may be partly true, but each must fall short of the key in a way the passage shows.
+5. **Explain the closeness.** For each wrong answer the writer states how it comes close to the truth and where it parts from it.
+6. **Parallel options.** Similar length and form, as far as possible.
+7. **Expect learners to find it hard.** Models consistently underrate how hard a passage is for learners. Don't simplify options to compensate.
+
+### What the reviewer's own items show
+
+The 2022–2023 lessons in `samples/approved_sample_questions` (written by the reviewer) show the house style these rules describe. Patterns worth teaching the writer:
+
+| Pattern | Example (passage → options, key marked *) |
+|---|---|
+| **Abstract label of what happened** | Woman drowning, rescued by a passer-by → "*An individual couldn't get to safety on their own*" instead of "a woman fell in the river". |
+| **Scene-plausible alternatives** (all things that could happen in that situation, only one did) | Tigress wanders into a village → "It entered a home / People ran away / Shots were fired / *Property was damaged*". She broke into a *yard*, not a home: a near-miss. |
+| **Near-identical wording** that tests precision | "Ukrainians *must take* standardized tests" vs. "Ukrainians *must pass* standardized tests". |
+| **Neighbouring attitudes** | "How does the man feel? Proud / Humiliated / *Angry* / Hopeful". |
+| **Purpose of a part within the whole** | "Why does the report mention both Austria and Bulgaria? … *To paint a similar picture of discontent*". |
+| **Implication and prediction** | "What is most likely to happen afterwards?" with four sensible follow-ups; the passage points to one. |
+| **Stance inference** | "Which statement would the man most likely agree with?" |
+| **Word meaning** | "What is meant by the phrase ради забавы?" |
+| **Scale** | "How many beavers' 'days are numbered'? Thousands / *About a hundred* / One family / None". |
+
+Key issues found while reviewing (to fix before using these lessons as examples):
+
+- `20241030.json` and `20241103.json`: every key is choice 0, and in 6 of the 8 questions that is wrong (e.g. Biden "bit children during a Halloween party", not "endorsed the wrong candidate"; guards must "assess the threat and call law enforcement", not "detain suspects"). These look like defaulted keys. Their style also differs from the reviewer's: long, literal options.
+- `20230113.json` Q1: the key says "the prosecution does not plan to appeal", but the passage says the *lawyer of the victim's brother* won't appeal; the prosecution had asked for six months in prison.
+- `20230113.json` Q2: "encourages responsible hunting" and "discourages irresponsible hunting" both have support (a drunk-hunting offence is being introduced), so it may have two defensible answers.
+- `20230120.json` Q1: the passage names the pension reform as the cause of the strikes; the key "labor unions supported the activity" is a consequence-side detail. Worth a second look.
+- `20230206.json` Q2: the passage says central exams could reduce *school entrance exams*; the key "decrease reliance upon standardized testing" is a stretch, since the central exams are themselves standardized.
+
+Only the 2022–2023 lessons not listed above would be used as examples.
+
+### Pipeline
+
+Analysis runs in three passes, in this order, then the questions are written one at a time.
+
+```
+transcript + translation
+   │
+   ├─ A1  Big-picture analysis      → big-picture points (or none) + close wrong-answer material
+   ├─ A2  Sequence analysis         → sequence points (or none) + material      (sees A1's points)
+   └─ A3  Specific analysis         → specific points (Step A's prompt)         (sees A1 + A2's points)
+        └─ A3b Specific material    → per point: abstraction ladder, close wrong-answer material,
+                                      low-frequency words
+   │
+   checklist on the review page, grouped by track (a track with no points doesn't appear)
+   │
+   "Get a question":
+     1. pick a track at random among tracks with checked points
+        (equal odds, leaning toward tracks with no accepted question yet)
+     2. pick a random checked point in that track
+     3. B   the track's writer drafts candidates for that point, using its material
+     4. C   blind check + critique (with the new checks below)
+```
+
+**Order (big picture → sequence → specific).** Mapping the whole passage first sets its boundaries: once the main point is known, details can be sorted into those that support it and side anecdotes. Later passes see earlier passes' points as context only.
+
+**Overlap is allowed.** Tracks may find points that touch the same part of the passage; each still gets its own questions. The only thing skipped is what an **accepted** question already tests: the writer receives the passage's accepted questions and must not test the same thing again.
+
+**No forced points.** A track that finds nothing returns an empty list, and that track simply produces no questions. Asking a model for a main-point question when the passage has no main point only invites invention.
+
+**Step A stays as it is.** Its prompt is unchanged, and it lists all its points even where they overlap the other tracks. Its new companion, A3b, adds the abstraction and wrong-answer material that the Specific writer needs.
+
+### Track A1: big picture
+
+**Kinds of point:** main point; speaker's purpose; speaker's attitude or stance toward something; the function of a part within the whole ("why does the report mention…"); implication or likely next step; which view the speaker would agree with.
+
+**Draft prompt (`analysis_general.md`):**
+
+```
+ROLE
+You are an expert item developer for high-stakes foreign-language listening
+and reading tests (DLPT tradition). You prepare material; you do not write
+questions.
+
+INPUT
+<language>{language_name}</language>
+<transcript>{transcript}</transcript>
+<translation>{translation}</translation>
+
+TASK
+Find the passage's big-picture testable points, if it has any:
+- main_point: the overall point or argument of the whole passage
+- purpose: why the speaker says this (inform, warn, persuade, mock, defend...)
+- attitude: the speaker's attitude or stance toward a person, idea, or event
+- function: why a particular part is included (an example, a comparison, a quote)
+- implication: what the passage implies or what is likely to happen next
+- agreement: a view the speaker would clearly agree with
+A short factual report may have only an implication, or nothing at all.
+Return an empty list rather than stretch.
+
+For each point:
+1. statement: the point in plain English, at the level of what the speaker
+   is doing or meaning, not what words they used.
+2. evidence: 1 to 3 exact spans from the transcript that support it.
+3. near_misses: 3 to 5 statements that are close to the point but not right.
+   Build them from the passage: a neighbouring attitude (skeptical vs.
+   cynical, concerned vs. alarmed), a side story mistaken for the whole, the
+   purpose of one paragraph mistaken for the whole, a literal reading of irony
+   or understatement, a claim pushed slightly too far. For each, say how it is
+   close and how the passage shows it falls short.
+Also list central_details (support the main point) and side_details
+(examples, anecdotes), with spans, for the later passes.
+
+RULES
+- Work from the source-language text; use the translation to check.
+- Never use the opposite of the point as a near miss.
+- Do not invent content. If the passage doesn't support a kind, skip it.
+
+OUTPUT
+JSON only, matching the schema.
+```
+
+### Track A2: sequence and cause
+
+**Kinds of point:** order of events; cause; effect; a chain (A led to B led to C); a condition (B happens only if A).
+
+**Draft prompt (`analysis_sequence.md`):**
+
+```
+ROLE
+(as A1)
+
+INPUT
+(as A1) plus
+<already_covered>{general_points}</already_covered>  (context only)
+
+TASK
+Decide whether the passage contains a sequence of events or a cause-and-effect
+link that a learner must follow: at least two events whose order or connection
+the passage makes clear (time words, tense, "because", "after", "so",
+"which led to"). If it doesn't, return an empty list.
+
+For each sequence point:
+1. events: the linked events in order, each with its exact span and any time
+   or cause marker.
+2. statement: what a learner must understand (what came first, what caused
+   what, what followed from what), in plain English.
+3. near_misses: 3 to 5 close misreadings built from the same events: two
+   steps swapped, a real earlier event given as the cause, a correlation read
+   as a cause, the effect attached to the wrong event, a step skipped. Say how
+   each is close and where the passage contradicts it.
+
+RULES
+- Only links the passage states or clearly implies. Don't build a timeline
+  out of unrelated facts.
+- <already_covered> is context; overlapping it is fine.
+- Never use a plain reversal of the whole chain as the only near miss.
+
+OUTPUT
+JSON only, matching the schema.
+```
+
+### Track A3: specific (Step A, plus material)
+
+A3 is today's Step A prompt (`analysis.md`), unchanged.
+
+**Draft prompt for A3b (`analysis_specific_material.md`):**
+
+```
+ROLE
+(as A1)
+
+INPUT
+(as A1) plus
+<points>{specific_points}</points>
+<side_details>{side_details}</side_details>
+
+TASK
+For each point, prepare material for a question writer:
+1. ladder: think about the point at up to four heights. Many points fit only
+   two or three; leave a height null when it doesn't apply.
+   - words: what was literally said (the span, translated)
+   - paraphrase: the same content in other words, avoiding the span's
+     key words
+   - act: what the speaker is doing with those words (praising, blaming,
+     warning, conceding, comparing, predicting...)
+   - purpose: why, in the passage as a whole
+   ask_at: the height a question should ask at. Prefer act or paraphrase;
+   use words only for word-meaning questions.
+2. near_misses: 3 to 5 close wrong statements built from the passage:
+   partly true (right act, wrong reason or object), a degree shift (most vs.
+   all, worried vs. alarmed), a real detail from elsewhere attached to the
+   wrong thing, a blend of two real details, something that fits the scene
+   but didn't happen, the passage's own keywords in a slightly wrong claim.
+   For each: how it is close, and where the passage shows it is wrong.
+Also list notable_words: low-frequency, informal, or unusual wording worth a
+word-meaning question (for example «собрание пёстрых глав»), each with its
+exact span, its meaning in context, and 3 near-miss meanings that are similar
+but clearly different.
+
+RULES
+- Never an opposite of the point as a near miss.
+- Prefer near misses that reuse the passage's people, places, numbers, and
+  situation.
+
+OUTPUT
+JSON only, matching the schema.
+```
+
+### Step B: one writer per track
+
+One shared prompt (`generation.md`, rewritten) with a track section inserted. The writer receives the transcript, the translation, the chosen point **with its material** (statement or ladder, evidence, near misses), and the examples for that track.
+
+**Shared core (draft):**
+
+```
+ROLE
+You write multiple-choice items for a high-stakes {language_name} listening
+and reading test in the DLPT tradition. Items are in English. Learners find
+these passages harder than you expect; do not make items easier to
+compensate.
+
+TASK
+Write {candidate_count} items for the point below.
+
+DON'T REPEAT
+<accepted>{accepted_questions}</accepted>
+Don't test what an accepted question already tests.
+
+THE CORRECT ANSWER
+- Paraphrase. Do not reuse the passage's key words (translated) in the
+  correct answer.
+- Prefer naming what the speaker is doing or meaning over repeating what they
+  said: if the speaker calls someone "revolutionary", ask about the praise.
+
+THE WRONG ANSWERS
+- Start from the prepared near misses. Adapt them; don't invent new ideas
+  unless the passage truly has nothing to draw on (tag those "invented").
+- At least two wrong answers must be close: partly true, a neighbouring
+  attitude or degree, a shifted scope, the right act for the wrong reason, or
+  a real detail from elsewhere in the passage. One may be easier.
+- Never write the opposite of the correct answer.
+- Each must be clearly worse than the correct answer according to the
+  passage. For each, state how it is close and where the passage shows it is
+  wrong.
+
+FORM
+- One stem, four options, similar in length and form.
+- Plain English, short stems. No "all/none of the above".
+
+{track_rules}
+
+OUTPUT
+JSON matching the schema: for each distractor, text, type, close_because,
+wrong_because.
+```
+
+**Track rules (inserted as `{track_rules}`):**
+
+- **Big picture:** stems such as "What is the speaker's main point?", "Why does the report mention X?", "How does the speaker regard X?", "What is most likely to happen next?", "Which view would the speaker most likely share?". Options use abstract wording (to underline…, expresses cautious approval of…).
+- **Sequence:** stems ask what came first, what led to what, or what followed. Wrong answers use the same events in a slightly wrong order or link, never a full reversal.
+- **Specific:** ask at the ladder's `ask_at` height. For word-meaning questions, quote the {language_name} word or phrase in the stem; wrong meanings are similar but clearly different.
+
+### Step C: new checks
+
+| Code | Tier | Check |
+|---|---|---|
+| `KEY_ECHOES_PASSAGE` | soft | The critique judges whether the correct answer is a near word-for-word translation of the evidence span. |
+| `DISTRACTORS_TOO_EASY` | soft | The critique rates each wrong answer *tempting*, *plausible*, or *obviously wrong*; two or more *obviously wrong* raises the warning on the review card. |
+| `OPPOSITE_DISTRACTOR` | soft | The critique flags a wrong answer that simply negates or reverses the key. |
+| `TOO_MANY_FAR` | soft | In code: two or more wrong answers tagged as far types (`opposite_stance`, `negation_flip`, `invented`). |
+
+`MULTIPLE_CORRECT` stays hard; with closer wrong answers it matters more, and the critique already explains its verdict for the reviewer.
+
+### Wrong-answer types
+
+`distractor_types.json` gains a `proximity` field and new close types:
+
+- **close:** `partial_truth`, `degree_shift`, `wrong_reason`, `scope_shift` (replacing `narrowing`/`overgeneralization`), `misattribution` (was `wrong_attribution`), `blended_detail`, `scene_alternative`, `anecdote_as_whole`, `true_but_irrelevant`, `topic_word_overlap`, `reported_vs_own_view`, `hypothetical_as_fact`, `literal_reading` (covering `literal_idiom`/`tone_misread`), `sequence_error`, `cause_effect_reversal`, `wrong_number_time`, `outside_knowledge`.
+- **far:** `opposite_stance`, `negation_flip`, `invented`.
+
+### Storage and review page
+
+- The passage's `analysis` gains `tracks`: for each track, its points with their material. `TestablePoint` gains `track`.
+- Point ids get a track prefix (`g1`, `s1`, `p1`) so they stay distinct across tracks.
+- The review page groups the checklist by track; a track with no points is not shown.
+- Candidates keep a copy of their point **and its material** (as today).
+- The card's details show each wrong answer's "close because / wrong because".
+
+### Cost
+
+Estimated for a 3-minute passage (about 470 Russian words), using today's rates: gpt-5.4-mini at $0.75 / $4.50 per million tokens in / out, gpt-4o-transcribe at about $0.0064 per minute.
+
+| Step | Calls | Today | New |
+|---|---|---|---|
+| Transcribe audio (optional) | 1 | 1.9¢ | 1.9¢ |
+| Paragraphize (optional) | 1 | 0.3¢ | 0.3¢ |
+| Translation | 1 | 0.1–0.3¢ | 0.1–0.3¢ |
+| Analysis | 1 → 4 | 0.3–0.8¢ | **3–6¢** (A1 ≈ 1¢, A2 ≈ 0.5–1¢, A3 0.3–0.8¢, A3b ≈ 2¢) |
+| One round of 3 candidates (Step B + C) | 1 + 4 | ≈ 1¢ | **1.5–2¢** (longer input with material; reasons per wrong answer) |
+| One accepted question (1–3 rounds) | | 1–3¢ | **1.5–6¢** |
+
+**Per passage with 3 accepted questions:** about 8–25¢ with transcription, typically around 12¢. Regenerating many times costs more; the bbbd1845 test passage, with 36 candidates, came to 14¢ on today's pipeline.
+
+### Open points
+
+- Re-key or drop the sample lessons listed under "Key issues" before rebuilding `examples/ru.json` by track.
+- Prompt wording above is a first draft for the reviewer to edit.
+
+
 ## Level guide
 
 Each row of this table is inserted into Step B's prompt as `{row from the level guide}`. Keep it in a separate file, so a CEFR or ACTFL version can replace it later. An item should rarely be rated above its passage.
@@ -480,6 +806,7 @@ Newest first. Add a row whenever a choice is made or reversed.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-10-29 | Proposed (not built): three question tracks (big picture, sequence, specific), each with its own analysis in that order and its own writer; close wrong answers built from prepared material; new Step C checks. See "Three-track redesign". | Generated items were too easy: keys echoed the passage and wrong answers were opposites or unrelated inventions. |
 | 2026-10-29 | YouTube source URLs carry the start time (`&t=83s`) of the kept audio, read from the page's video when recording starts. | The source link should open at the clip, and the player shows sources as given. |
 | 2026-10-29 | Side panel gains **Transcribe audio** (gpt-4o-transcribe, crop only, one block of text) and a separate **Paragraphize** (mini model names paragraph starts; code splits). Replaced text goes to the clipboard; Undo/Redo swaps. Pre-upload costs and `text_source` go with the upload. | The user's choices: transcripts match the audio, and Paragraphize also serves YouTube subtitles. Naming starts instead of rewriting keeps every word as spoken. |
 | 2026-10-29 | Each candidate keeps a copy of its testable point (`point`) from when it was written; **Analyze again** asks for confirmation first. The next-question queue skips items whose copy differs from the current point under that id. | Re-running Step A renumbers the points, which left earlier items naming the wrong point. Chosen over keeping old analyses: simplest fix. Items written before this have no copy. |

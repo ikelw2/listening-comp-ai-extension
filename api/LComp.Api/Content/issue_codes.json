@@ -1,5 +1,5 @@
 {
-  "registry_version": "1.0",
+  "registry_version": "1.1",
   "codes": [
     {
       "code": "MULTIPLE_CORRECT",
@@ -19,7 +19,9 @@
       "user_text": "The question can be answered without the passage.",
       "checkbox_label": "Make the passage necessary",
       "regen_hint": "Test something specific to this passage that general knowledge or common sense cannot guess.",
-      "soft_for_question_types": ["idiom"],
+      "soft_for_question_types": [
+        "idiom"
+      ],
       "active": true
     },
     {
@@ -110,6 +112,46 @@
       "user_text": "The answer relies on transcript text that isn't in the audio.",
       "checkbox_label": "Use only what is spoken",
       "regen_hint": "Base the item only on content that is spoken in the audio.",
+      "active": true
+    },
+    {
+      "code": "KEY_ECHOES_PASSAGE",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "The correct option is close to a word-for-word translation of the passage's own words, so a learner can match a phrase without understanding it.",
+      "user_text": "The correct answer echoes the passage's words.",
+      "checkbox_label": "Paraphrase the correct answer",
+      "regen_hint": "Paraphrase the correct answer, or ask about what the speaker is doing or meaning.",
+      "active": true
+    },
+    {
+      "code": "DISTRACTORS_TOO_EASY",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "Two or more wrong options are absurd, unrelated to the passage, or the plain opposite of what it says, so even a learner who understood little can rule them out. Options that are ruled out only by understanding the passage are fine.",
+      "user_text": "Two or more wrong answers are obviously wrong.",
+      "checkbox_label": "Make the wrong answers closer",
+      "regen_hint": "Build wrong answers that are partly true or close to the key, from the passage's own content.",
+      "active": true
+    },
+    {
+      "code": "OPPOSITE_DISTRACTOR",
+      "tier": "soft",
+      "source": "validator",
+      "description_for_ai": "A wrong option simply negates or reverses the correct one.",
+      "user_text": "A wrong answer is just the opposite of the key.",
+      "checkbox_label": "No opposite answers",
+      "regen_hint": "Replace the opposite with a close misreading: a neighbouring degree, the wrong reason, or a real detail misapplied.",
+      "active": true
+    },
+    {
+      "code": "TOO_MANY_FAR",
+      "tier": "soft",
+      "source": "code",
+      "description_for_ai": "Two or more wrong options are far types: opposite stance, negation flip, or invented.",
+      "user_text": "Two or more wrong answers are far from the key (opposite, negated, or invented).",
+      "checkbox_label": "Use closer wrong answers",
+      "regen_hint": "Use at most one far wrong answer; build the others from the passage.",
       "active": true
     }
   ]

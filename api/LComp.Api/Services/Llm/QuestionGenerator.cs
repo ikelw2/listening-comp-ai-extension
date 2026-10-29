@@ -5,7 +5,10 @@ using Microsoft.Extensions.Options;
 
 namespace LComp.Api.Services.Llm;
 
-/// <summary>PLAN.md Step B: writes up to 3 candidate items in one call from the checked testable points.</summary>
+/// <summary>
+/// PLAN.md Step B: writes up to 3 candidate items in one call, all on one testable point, with
+/// that point's track rules and prepared material (PLAN.md "Three-track redesign").
+/// </summary>
 public sealed class QuestionGenerator(
     FoundryChat chat,
     ContentFiles content,
@@ -19,12 +22,12 @@ public sealed class QuestionGenerator(
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         WriteIndented = true,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
     private sealed record Output(List<Item> Items);
 
     private sealed record Item(
-        string PointId,
         string Stem,
         string Correct,
         List<Distractor> Distractors,
@@ -34,23 +37,16 @@ public sealed class QuestionGenerator(
         string QuestionType);
 
     public async Task<(List<QuestionCandidate> Candidates, UsageRecord Usage)> GenerateAsync(
-        PassageDocument passage, IReadOnlyList<string>? pointIds, int count, CancellationToken ct)
+        PassageDocument passage, TestablePoint point, int count, CancellationToken ct)
     {
         var analysis = passage.Analysis ?? throw new InvalidOperationException("Run Step A (analysis) first.");
-        var points = pointIds is { Count: > 0 }
-            ? analysis.TestablePoints.Where(p => pointIds.Contains(p.Id)).ToList()
-            : analysis.TestablePoints;
-        if (points.Count == 0)
-        {
-            throw new InvalidOperationException("None of the given point ids are in the analysis.");
-        }
-
         var language = content.Language(passage.Language);
         var maxLevel = analysis.MaxSupportableLevel;
-        // Each item aims at its point's level, capped at what the passage supports.
-        var targeted = points.Select(p => p with { SuggestedLevel = MinLevel(p.SuggestedLevel, maxLevel) }).ToList();
-        var levelsUsed = targeted.Select(p => p.SuggestedLevel).ToHashSet();
+        // The item aims at its point's level, capped at what the passage supports.
+        var level = MinLevel(point.SuggestedLevel, maxLevel);
+        var track = PointTracks.Of(point);
         var distractorTypes = content.DistractorTypes().Types;
+        var values = new Dictionary<string, string> { ["language_name"] = language.Name };
 
         var prompt = content.Prompt("generation", new Dictionary<string, string>
         {
@@ -61,32 +57,47 @@ public sealed class QuestionGenerator(
             ["modality_action"] = passage.TargetModality == "reading" ? "read the text" : "listen to the audio",
             ["passage_level"] = analysis.PassageLevel,
             ["max_item_level"] = maxLevel,
-            ["testable_points"] = JsonSerializer.Serialize(
-                targeted.Select(p => new { p.Id, p.Span, p.Meaning, p.Type, p.Explicitness, p.SuggestedLevel }), PromptJson),
+            ["point"] = JsonSerializer.Serialize(new
+            {
+                point.Id,
+                Track = track,
+                point.Type,
+                Statement = point.Meaning,
+                point.Span,
+                point.Explicitness,
+                SuggestedLevel = level,
+                point.TranslationNote,
+                point.Material,
+            }, PromptJson),
+            ["accepted"] = passage.Questions.Count == 0
+                ? "(none yet)"
+                : JsonSerializer.Serialize(passage.Questions.Select(q => new { q.Stem, q.Correct }), PromptJson),
             ["transcript"] = string.Join("\n\n", passage.Paragraphs.Select(p => p.Transcript)),
             ["translation"] = string.Join("\n\n", passage.Paragraphs.Select(p => p.Translation)),
-            ["examples"] = Examples(language),
-            ["distractor_types"] = string.Join("\n", distractorTypes.Select(t => $"- {t.Type}: {t.Description} (levels {t.SuitsLevels})")),
+            ["examples"] = Examples(language, track),
+            ["distractor_types"] = string.Join("\n", distractorTypes.Select(t =>
+                $"- {t.Type} ({t.Proximity ?? "close"}): {t.Description} (levels {t.SuitsLevels})")),
             ["level_guide"] = string.Join("\n", content.LevelGuide().Rows
-                .Where(r => r.Levels.Any(levelsUsed.Contains))
+                .Where(r => r.Levels.Contains(level))
                 .Select(r => $"  - Level {string.Join(" / ", r.Levels)}: tests {r.Tests}. Typical questions: {r.QuestionTypes}.")),
             ["candidate_count"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["track_rules"] = content.Prompt("track_" + track, values),
         });
 
         var (output, usage) = await chat.CompleteJsonAsync<Output>(
             "generation", Model, systemPrompt: null, prompt, "items", Schema(distractorTypes.Select(t => t.Type).ToArray()), ct);
 
+        var far = distractorTypes.Where(t => t.Proximity == "far").Select(t => t.Type).ToHashSet();
         var batch = passage.Candidates.Select(c => c.Batch).DefaultIfEmpty(0).Max() + 1;
         var nextId = passage.Candidates.Count + 1;
-        var pointIdSet = targeted.Select(p => p.Id).ToHashSet();
         var candidates = output.Items.Select(item =>
         {
             var candidate = new QuestionCandidate
             {
                 Id = $"c{nextId++}",
                 Batch = batch,
-                PointId = item.PointId,
-                Point = points.FirstOrDefault(p => p.Id == item.PointId),
+                PointId = point.Id,
+                Point = point,
                 Stem = item.Stem.Trim(),
                 Correct = item.Correct.Trim(),
                 Distractors = item.Distractors.Select(d => d with { Text = d.Text.Trim() }).ToList(),
@@ -97,11 +108,17 @@ public sealed class QuestionGenerator(
                 Model = Model,
                 Created = DateTimeOffset.UtcNow,
             };
-            var problems = MalformedProblems(candidate, pointIdSet);
+            var problems = MalformedProblems(candidate);
             if (problems.Count > 0)
             {
                 candidate.Status = CandidateStatus.Failed;
                 candidate.Issues.Add(new ItemIssue("MALFORMED", string.Join(" ", problems)));
+            }
+            var farOnes = candidate.Distractors.Where(d => far.Contains(d.Type)).ToList();
+            if (farOnes.Count >= 2)
+            {
+                candidate.Issues.Add(new ItemIssue("TOO_MANY_FAR",
+                    $"{farOnes.Count} wrong answers are far from the key ({string.Join(", ", farOnes.Select(d => d.Type.Replace('_', ' ')))})."));
             }
             return candidate;
         }).ToList();
@@ -110,10 +127,9 @@ public sealed class QuestionGenerator(
     }
 
     /// <summary>The "MALFORMED" hard failure, checked in code (PLAN.md issue code table).</summary>
-    private static List<string> MalformedProblems(QuestionCandidate c, IReadOnlySet<string> pointIds)
+    private static List<string> MalformedProblems(QuestionCandidate c)
     {
         var problems = new List<string>();
-        if (!pointIds.Contains(c.PointId)) problems.Add($"It names an unknown point '{c.PointId}'.");
         if (string.IsNullOrWhiteSpace(c.Stem)) problems.Add("The stem is empty.");
         if (string.IsNullOrWhiteSpace(c.Correct)) problems.Add("The correct answer is empty.");
         if (c.Distractors.Count != 3) problems.Add($"It has {c.Distractors.Count} wrong answers instead of 3.");
@@ -128,12 +144,14 @@ public sealed class QuestionGenerator(
         return problems;
     }
 
-    private string Examples(LanguageProfile language)
+    /// <summary>Approved examples for the track first (best first), then others to fill up.</summary>
+    private string Examples(LanguageProfile language, string track)
     {
-        var examples = content.Examples(language).Take(ExampleCount).ToList();
+        var all = content.Examples(language);
+        var examples = all.Where(e => e.Track == track).Concat(all.Where(e => e.Track != track)).Take(ExampleCount).ToList();
         return examples.Count == 0
             ? "(none yet)"
-            : JsonSerializer.Serialize(examples.Select(e => new { e.Context, e.Stem, e.Correct, e.Distractors }), PromptJson);
+            : JsonSerializer.Serialize(examples.Select(e => new { e.Track, e.Context, e.Stem, e.Correct, e.Distractors, e.Why }), PromptJson);
     }
 
     private static string MinLevel(string a, string b) =>
@@ -159,12 +177,11 @@ public sealed class QuestionGenerator(
                     additionalProperties = false,
                     required = new[]
                     {
-                        "point_id", "stem", "correct", "distractors", "evidence_span",
+                        "stem", "correct", "distractors", "evidence_span",
                         "explanation_for_learner", "item_level", "question_type",
                     },
                     properties = new Dictionary<string, object>
                     {
-                        ["point_id"] = new { type = "string" },
                         ["stem"] = new { type = "string" },
                         ["correct"] = new { type = "string" },
                         ["distractors"] = new
@@ -174,11 +191,13 @@ public sealed class QuestionGenerator(
                             {
                                 type = "object",
                                 additionalProperties = false,
-                                required = new[] { "text", "type" },
+                                required = new[] { "text", "type", "close_because", "wrong_because" },
                                 properties = new Dictionary<string, object>
                                 {
                                     ["text"] = new { type = "string" },
                                     ["type"] = new { type = "string", @enum = distractorTypes },
+                                    ["close_because"] = new { type = "string" },
+                                    ["wrong_because"] = new { type = "string" },
                                 },
                             },
                         },

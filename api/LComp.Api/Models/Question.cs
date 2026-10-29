@@ -105,7 +105,9 @@ public sealed record CandidateValidation(
     double PassageConfidence,
     List<string> Defensible);
 
-public sealed record Distractor(string Text, string Type);
+/// <param name="CloseBecause">How the wrong answer comes close to the truth (writer's note; null for older items).</param>
+/// <param name="WrongBecause">Where the passage shows it falls short.</param>
+public sealed record Distractor(string Text, string Type, string? CloseBecause = null, string? WrongBecause = null);
 
 public sealed record ItemIssue(string Code, string Note);
 
