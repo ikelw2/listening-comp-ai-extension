@@ -5,7 +5,12 @@ writers; you do not write questions.
 
 INPUT
 <language>{language_name}</language>
-<language_notes>{language_notes}</language_notes>
+<language_notes>
+{language_notes}
+</language_notes>
+<distractor_notes>
+{distractor_notes}
+</distractor_notes>
 <transcript>
 {transcript}
 </transcript>
@@ -57,6 +62,9 @@ B. notable_words: special, informal, figurative, or low-frequency wording
    wrong_because.
 
 RULES
+- The distractor notes list near misses typical of {language_name}; use
+  them where the passage offers the matching feature (aspect, case roles,
+  particles, approximations, false friends...).
 - Never use the opposite of the point as a near miss ("encourages calm"
   for "encourages only savagery"). A near miss is something a careful
   listener could almost accept.

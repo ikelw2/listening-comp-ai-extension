@@ -261,7 +261,8 @@ public sealed partial class PassageAnalyzer(
             var values = new Dictionary<string, string>
             {
                 ["language_name"] = language.Name,
-                ["language_notes"] = language.LanguageNotes,
+                ["language_notes"] = language.LanguageNotesFor(targetModality),
+                ["distractor_notes"] = language.DistractorNotesText,
                 ["target_modality"] = targetModality,
                 ["transcript"] = transcript,
                 ["translation"] = translation,

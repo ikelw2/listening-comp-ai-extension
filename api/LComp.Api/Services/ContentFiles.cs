@@ -4,14 +4,29 @@ using System.Text.Json;
 namespace LComp.Api.Services;
 
 /// <summary>Language profile from Content/languages/{code}.json (PLAN.md "Language profiles").</summary>
+/// <param name="LanguageNotes">Where meaning hides in the language; given to every analysis pass and the writer.</param>
+/// <param name="ListeningNotes">What makes it hard to hear; added to the language notes when the learner will listen.</param>
+/// <param name="DistractorNotes">Language-specific near misses; given to the passes that build them and to the writer.</param>
 public sealed record LanguageProfile(
     string Code,
     string Name,
     string Script,
     double CharsPerToken,
-    string LanguageNotes,
-    string DistractorNotes,
-    string ExamplesFile);
+    List<string> LanguageNotes,
+    List<string> DistractorNotes,
+    string ExamplesFile,
+    List<string>? ListeningNotes = null)
+{
+    /// <summary>The language notes as a bulleted list, with the listening notes appended for listening.</summary>
+    public string LanguageNotesFor(string targetModality) =>
+        Bullets(LanguageNotes) + (targetModality == "listening" && ListeningNotes is { Count: > 0 }
+            ? "\nWhen listening:\n" + Bullets(ListeningNotes)
+            : "");
+
+    public string DistractorNotesText => Bullets(DistractorNotes);
+
+    private static string Bullets(IEnumerable<string> notes) => string.Join("\n", notes.Select(n => "- " + n));
+}
 
 public sealed record LevelGuide(string Scale, string Version, List<LevelGuideRow> Rows);
 

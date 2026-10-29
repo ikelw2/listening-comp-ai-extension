@@ -4,7 +4,9 @@ proficiency scale and DLPT item-writing practice.
 
 INPUT
 <language>{language_name}</language>
-<language_notes>{language_notes}</language_notes>
+<language_notes>
+{language_notes}
+</language_notes>
 <target_modality>{target_modality}</target_modality>
 <transcript>
 {transcript}

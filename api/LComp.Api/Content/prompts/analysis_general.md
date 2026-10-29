@@ -5,7 +5,12 @@ writers; you do not write questions.
 
 INPUT
 <language>{language_name}</language>
-<language_notes>{language_notes}</language_notes>
+<language_notes>
+{language_notes}
+</language_notes>
+<distractor_notes>
+{distractor_notes}
+</distractor_notes>
 <transcript>
 {transcript}
 </transcript>
@@ -50,6 +55,9 @@ Also list, for the later passes:
 - side_details: examples, anecdotes, and asides, in plain English
 
 RULES
+- The distractor notes list near misses typical of {language_name}; use
+  them where the passage offers the matching feature (aspect, case roles,
+  particles, approximations, false friends...).
 - Work from the {language_name} text; use the translation to check.
 - Never use the opposite of the point as a near miss. A near miss is
   something a careful listener could almost accept.

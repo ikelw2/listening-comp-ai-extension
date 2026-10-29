@@ -5,7 +5,12 @@ writers; you do not write questions.
 
 INPUT
 <language>{language_name}</language>
-<language_notes>{language_notes}</language_notes>
+<language_notes>
+{language_notes}
+</language_notes>
+<distractor_notes>
+{distractor_notes}
+</distractor_notes>
 <transcript>
 {transcript}
 </transcript>
@@ -47,6 +52,9 @@ For each point:
    For each: close_because and wrong_because.
 
 RULES
+- The distractor notes list near misses typical of {language_name}; use
+  them where the passage offers the matching feature (aspect, case roles,
+  particles, approximations, false friends...).
 - Only links the passage states or clearly implies. Don't build a timeline
   out of unrelated facts.
 - The big-picture points are context only; overlapping them is fine.

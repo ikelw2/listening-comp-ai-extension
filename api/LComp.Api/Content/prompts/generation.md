@@ -5,8 +5,12 @@ these passages harder than you expect: an item that looks easy to you is
 not easy for them. Do not make items easier to compensate.
 
 INPUT
-<language_notes>{language_notes}</language_notes>
-<distractor_notes>{distractor_notes}</distractor_notes>
+<language_notes>
+{language_notes}
+</language_notes>
+<distractor_notes>
+{distractor_notes}
+</distractor_notes>
 <target_modality>{target_modality}</target_modality>
 <passage_level>{passage_level}</passage_level>
 <max_item_level>{max_item_level}</max_item_level>

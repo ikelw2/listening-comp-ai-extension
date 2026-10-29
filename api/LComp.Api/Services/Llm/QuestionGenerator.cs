@@ -51,8 +51,8 @@ public sealed class QuestionGenerator(
         var prompt = content.Prompt("generation", new Dictionary<string, string>
         {
             ["language_name"] = language.Name,
-            ["language_notes"] = language.LanguageNotes,
-            ["distractor_notes"] = language.DistractorNotes,
+            ["language_notes"] = language.LanguageNotesFor(passage.TargetModality),
+            ["distractor_notes"] = language.DistractorNotesText,
             ["target_modality"] = passage.TargetModality,
             ["modality_action"] = passage.TargetModality == "reading" ? "read the text" : "listen to the audio",
             ["passage_level"] = analysis.PassageLevel,

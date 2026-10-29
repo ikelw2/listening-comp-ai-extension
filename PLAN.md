@@ -653,11 +653,17 @@ All three prompts are written in English and stay the same for every language. A
   "name": "Russian",
   "script": "Cyrillic",
   "chars_per_token": 3,
-  "language_notes": "Particles such as же, ведь, -то and ну often carry attitude. A switch between ты and вы signals a change in relationship. Verb aspect can change the meaning of a sentence. Diminutives can signal affection or irony. Word order shifts for emphasis.",
-  "distractor_notes": "Common learner traps: aspect pairs, false friends, literal readings of idioms, and negation with ни.",
+  "language_notes": ["Aspect: perfective = a completed result; imperfective = a process, attempt...", "..."],
+  "listening_notes": ["Numerals are the classic listening trap: -надцать vs -десят...", "..."],
+  "distractor_notes": ["Completed vs attempted (aspect): the key says he persuaded them; a near miss says he tried to.", "..."],
   "examples_file": "examples/ru.json"
 }
 ```
+
+As built (2026-10-29): each notes field is a list, sent as bullets.
+- `language_notes` (19 notes on where meaning hides: aspect, case roles, hidden agents, negation, counterfactuals, свой/его, evidential and modal particles, connectors, irony and register, approximation, time words, metonymy) go to every analysis pass and the writer.
+- `listening_notes` (reductions, merged prepositions, numerals, devoicing, intonation, voice-over) are added to them when the learner will listen.
+- `distractor_notes` (16 Russian-specific near-miss patterns, including false friends) go to the writer and to the passes that build near misses (big picture, sequence, specific material).
 
 - `language_notes` goes into Steps A and B, so the model knows where level-3 meaning tends to hide in that language.
 - `chars_per_token` feeds the cost estimate shown before generation.
