@@ -126,6 +126,8 @@ export interface IssueCode {
   source: string;
   user_text: string;
   soft_for_question_types: string[] | null;
+  /** Item levels at which a hard code is only a warning (e.g. OPPOSITE_DISTRACTOR at ILR 1). */
+  soft_at_levels?: string[] | null;
 }
 
 export interface UsageRecord {

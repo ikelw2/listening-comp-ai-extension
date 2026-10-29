@@ -68,8 +68,9 @@ RULES
 - Never use the opposite of the point as a near miss ("encourages calm"
   for "encourages only savagery"). A near miss is something a careful
   listener could almost accept.
-- Prefer near misses that reuse the passage's people, places, numbers, and
-  situation. Invent only when the passage has nothing to draw on.
+- Build every near miss from the passage's own people, places, numbers,
+  events, and situation. Don't invent unconnected ideas; if one approach
+  runs dry, use another from the list above or from the distractor notes.
 - Learners find passages harder than models expect; do not underrate levels.
 - Return one material entry for every point id given.
 

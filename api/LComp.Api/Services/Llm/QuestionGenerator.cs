@@ -45,7 +45,10 @@ public sealed class QuestionGenerator(
         // The item aims at its point's level, capped at what the passage supports.
         var level = MinLevel(point.SuggestedLevel, maxLevel);
         var track = PointTracks.Of(point);
-        var distractorTypes = content.DistractorTypes().Types;
+        // Opposites, negations and invented options are only allowed in items at ILR level 1;
+        // above that the writer isn't even offered them.
+        var allTypes = content.DistractorTypes().Types;
+        var distractorTypes = level == "1" ? allTypes : allTypes.Where(t => t.Proximity != "far").ToList();
         var values = new Dictionary<string, string> { ["language_name"] = language.Name };
 
         var prompt = content.Prompt("generation", new Dictionary<string, string>
@@ -87,7 +90,7 @@ public sealed class QuestionGenerator(
         var (output, usage) = await chat.CompleteJsonAsync<Output>(
             "generation", Model, systemPrompt: null, prompt, "items", Schema(distractorTypes.Select(t => t.Type).ToArray()), ct);
 
-        var far = distractorTypes.Where(t => t.Proximity == "far").Select(t => t.Type).ToHashSet();
+        var far = allTypes.Where(t => t.Proximity == "far").Select(t => t.Type).ToHashSet();
         var batch = passage.Candidates.Select(c => c.Batch).DefaultIfEmpty(0).Max() + 1;
         var nextId = passage.Candidates.Count + 1;
         var candidates = output.Items.Select(item =>

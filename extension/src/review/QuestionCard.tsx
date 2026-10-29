@@ -46,7 +46,12 @@ export function QuestionCard({
   const isHard = (code: string) => {
     const reg = describe(code);
     const softFor = reg?.soft_for_question_types ?? [];
-    return reg?.tier === 'hard' && !softFor.includes(c.question_type) && !(pointType && softFor.includes(pointType));
+    return (
+      reg?.tier === 'hard' &&
+      !softFor.includes(c.question_type) &&
+      !(pointType && softFor.includes(pointType)) &&
+      !(reg.soft_at_levels ?? []).includes(c.item_level)
+    );
   };
 
   return (

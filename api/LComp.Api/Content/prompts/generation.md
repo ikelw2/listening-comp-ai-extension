@@ -49,16 +49,22 @@ THE CORRECT ANSWER
 
 THE WRONG ANSWERS
 - Start from the point's near_misses: they were prepared for this. Adapt
-  them to the stem; don't invent new ideas unless the passage truly has
-  nothing to draw on (tag those "invented").
+  them to the stem.
 - At least two wrong answers must be close to the correct answer: partly
   true, a neighbouring attitude or degree, a shifted scope, the right act
   for the wrong reason, a real detail from elsewhere in the passage, or
   something that fits the scene but didn't happen. One may be easier.
-- Never write the opposite of the correct answer. "Did 100%" against a
-  passage that says "0%" gives itself away.
-- At most one wrong answer may be a far type (opposite_stance,
-  negation_flip, invented); prefer none.
+- Never write the opposite, negation, or reversal of the correct answer,
+  and never an invented option unconnected to the passage. "Did 100%"
+  against a passage that says "0%" gives itself away. (Only items at ILR
+  level 1 may use one such option; the distractor types offered below show
+  whether this item may.)
+- If the near misses run out or don't fit the stem, build more from the
+  passage with the close types listed and the distractor notes: partly
+  true, a degree shift, the wrong reason, a shifted scope, a real detail
+  given to the wrong person or thing, two real details blended, something
+  that fits the scene but didn't happen, the passage's own words in a
+  slightly wrong claim, true but not the answer to this question.
 - Each must still be clearly worse than the correct answer according to the
   passage.
 - Test each wrong answer before keeping it: would a learner who understood

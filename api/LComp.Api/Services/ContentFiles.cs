@@ -48,15 +48,19 @@ public sealed record IssueCode(
     string CheckboxLabel,
     string RegenHint,
     bool Active,
-    List<string>? SoftForQuestionTypes = null)
+    List<string>? SoftForQuestionTypes = null,
+    List<string>? SoftAtLevels = null)
 {
     /// <summary>
     /// Whether this issue blocks the item. A hard code can be soft for some question types,
     /// e.g. ANSWERABLE_WITHOUT_PASSAGE for idioms, which a validator that knows the language
-    /// can always answer without the passage.
+    /// can always answer without the passage, or at some item levels, e.g. OPPOSITE_DISTRACTOR
+    /// at ILR 1.
     /// </summary>
-    public bool IsHardFor(IEnumerable<string> questionTypes) =>
-        Tier == "hard" && !(SoftForQuestionTypes ?? []).Intersect(questionTypes).Any();
+    public bool IsHardFor(IEnumerable<string> questionTypes, string? itemLevel = null) =>
+        Tier == "hard"
+        && !(SoftForQuestionTypes ?? []).Intersect(questionTypes).Any()
+        && !(itemLevel is not null && (SoftAtLevels ?? []).Contains(itemLevel));
 }
 
 public sealed record ExampleList(string Version, List<ExampleItem> Examples);

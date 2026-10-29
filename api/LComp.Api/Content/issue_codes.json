@@ -1,5 +1,5 @@
 {
-  "registry_version": "1.1",
+  "registry_version": "1.2",
   "codes": [
     {
       "code": "MULTIPLE_CORRECT",
@@ -136,19 +136,22 @@
     },
     {
       "code": "OPPOSITE_DISTRACTOR",
-      "tier": "soft",
+      "tier": "hard",
       "source": "validator",
-      "description_for_ai": "A wrong option simply negates or reverses the correct one.",
-      "user_text": "A wrong answer is just the opposite of the key.",
+      "description_for_ai": "A wrong option simply negates, reverses, or contradicts the correct one, or is invented with no connection to the passage.",
+      "user_text": "A wrong answer is just the opposite of the key, or unrelated to the passage.",
       "checkbox_label": "No opposite answers",
-      "regen_hint": "Replace the opposite with a close misreading: a neighbouring degree, the wrong reason, or a real detail misapplied.",
-      "active": true
+      "regen_hint": "Replace it with a close misreading built from the passage: partly true, a neighbouring degree, the wrong reason, or a real detail misapplied.",
+      "active": true,
+      "soft_at_levels": [
+        "1"
+      ]
     },
     {
       "code": "TOO_MANY_FAR",
       "tier": "soft",
       "source": "code",
-      "description_for_ai": "Two or more wrong options are far types: opposite stance, negation flip, or invented.",
+      "description_for_ai": "Two or more wrong options are far types (opposite stance, negation flip, invented); only offered for ILR 1 items.",
       "user_text": "Two or more wrong answers are far from the key (opposite, negated, or invented).",
       "checkbox_label": "Use closer wrong answers",
       "regen_hint": "Use at most one far wrong answer; build the others from the passage.",

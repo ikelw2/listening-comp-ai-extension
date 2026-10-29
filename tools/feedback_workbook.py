@@ -130,7 +130,8 @@ def issue_text(c):
         reg = registry.get(i["code"], {})
         soft_for = reg.get("soft_for_question_types") or []
         point_type = (point_of(c) or {}).get("type")
-        hard = reg.get("tier") == "hard" and c["question_type"] not in soft_for and point_type not in soft_for
+        hard = (reg.get("tier") == "hard" and c["question_type"] not in soft_for and point_type not in soft_for
+                and c["item_level"] not in (reg.get("soft_at_levels") or []))
         lines.append(f"{'HARD' if hard else 'soft'} {i['code']}: {i['note']}")
     return "\n".join(lines) or "None"
 

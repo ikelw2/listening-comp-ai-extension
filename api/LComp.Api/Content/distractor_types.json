@@ -1,6 +1,6 @@
 {
   "version": "2.0",
-  "note": "Close types first; the writer prefers them. Far types are allowed at most once per item (TOO_MANY_FAR).",
+  "note": "Close types first. Far types (opposites, negations, invented) are offered to the writer only for items at ILR level 1; above that an opposite fails the item (OPPOSITE_DISTRACTOR).",
   "types": [
     {
       "type": "partial_truth",
@@ -106,20 +106,20 @@
     },
     {
       "type": "opposite_stance",
-      "description": "reverses the speaker's attitude or opinion (far: at most one per item)",
-      "suits_levels": "2+ to 3+",
+      "description": "reverses the speaker's attitude or opinion (far: only for items at ILR level 1)",
+      "suits_levels": "1",
       "proximity": "far"
     },
     {
       "type": "negation_flip",
-      "description": "misses or adds a negation (far: at most one per item)",
-      "suits_levels": "2 to 3",
+      "description": "misses or adds a negation (far: only for items at ILR level 1)",
+      "suits_levels": "1",
       "proximity": "far"
     },
     {
       "type": "invented",
-      "description": "not built from the passage; only when the passage has nothing to draw on (far: at most one per item)",
-      "suits_levels": "any",
+      "description": "not built from the passage (far: only for items at ILR level 1)",
+      "suits_levels": "1",
       "proximity": "far"
     }
   ]

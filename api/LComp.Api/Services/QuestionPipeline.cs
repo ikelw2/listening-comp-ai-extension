@@ -114,7 +114,7 @@ public sealed class QuestionPipeline(
         var registry = content.IssueCodes().Codes;
         var final = await ReadAsync(id, ct);
         int HardCount(QuestionCandidate c) => c.Issues.Count(i =>
-            registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(ItemValidator.QuestionTypes(final, c)) ?? false);
+            registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(ItemValidator.QuestionTypes(final, c), c.ItemLevel) ?? false);
         var best = final.Candidates
             .Where(c => c.Status == CandidateStatus.Failed && c.Validation is not null && InPoints(final, c, trackPoints))
             .Where(c => c.Issues.All(i => i.Code != "MALFORMED"))

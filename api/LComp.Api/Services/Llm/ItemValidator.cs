@@ -121,7 +121,7 @@ public sealed class ItemValidator(
                 if (c.Issues.All(i => i.Code != issue.Code)) c.Issues.Add(issue);
             }
             var types = QuestionTypes(passage, c);
-            c.Status = c.Issues.Any(i => registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(types) ?? false)
+            c.Status = c.Issues.Any(i => registry.FirstOrDefault(r => r.Code == i.Code)?.IsHardFor(types, c.ItemLevel) ?? false)
                 ? CandidateStatus.Failed
                 : CandidateStatus.Ready;
         }
