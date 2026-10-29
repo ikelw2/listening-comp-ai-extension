@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, type IssueCode, type NextCandidate, type Passage } from '../shared/api';
 import { QuestionCard } from './QuestionCard';
+import { WaveformPlayer } from './WaveformPlayer';
 
 const POLL_MS = 3000;
 
@@ -14,7 +15,7 @@ export function PassageReview({ id }: { id: string }) {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [current, setCurrent] = useState<NextCandidate | null>(null);
   const [showText, setShowText] = useState(false);
-  const [audioMissing, setAudioMissing] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(false);
 
   // Load the passage, polling while it's still being translated.
   useEffect(() => {
@@ -108,27 +109,6 @@ export function PassageReview({ id }: { id: string }) {
       </header>
 
       <section>
-        {audioMissing ? (
-          <p className="label">The MP3 isn't ready yet (or the conversion failed). Reload the page to try again.</p>
-        ) : (
-          <audio controls preload="metadata" src={api.mp3Url(id)} onError={() => setAudioMissing(true)} />
-        )}
-        <button className="link" onClick={() => setShowText((v) => !v)}>
-          {showText ? 'Hide' : 'Show'} transcript and translation
-        </button>
-        {showText && (
-          <div className="paragraphs">
-            {passage.paragraphs.map((p, i) => (
-              <div key={i} className="pair">
-                <p lang="ru">{p.transcript}</p>
-                <p>{p.translation}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section>
         <h2>Analysis</h2>
         <div className="row">
           <span className="label">The learner will</span>
@@ -144,10 +124,22 @@ export function PassageReview({ id }: { id: string }) {
         </div>
 
         {analysis && (
+          <div className="row">
+            <span>
+              <strong>Level {analysis.passage_level}</strong> · {checked.size} of {analysis.testable_points.length}{' '}
+              testable points checked
+            </span>
+            <button className="link" onClick={() => setShowAnalysis((v) => !v)}>
+              {showAnalysis ? 'Hide analysis' : 'Show analysis'}
+            </button>
+          </div>
+        )}
+
+        {/* Collapsed by default: the summary and points give the answers away. */}
+        {analysis && showAnalysis && (
           <>
             <p>
-              <strong>Level {analysis.passage_level}</strong>, supports items up to {analysis.max_supportable_level}.
-              Recommended: {analysis.recommended_question_count}{' '}
+              Supports items up to {analysis.max_supportable_level}. Recommended: {analysis.recommended_question_count}{' '}
               {analysis.recommended_question_count === 1 ? 'question' : 'questions'}.{' '}
               <span className="meta">{analysis.passage_level_reason}</span>
             </p>
@@ -186,6 +178,26 @@ export function PassageReview({ id }: { id: string }) {
               ))}
             </ul>
           </>
+        )}
+      </section>
+
+      <section>
+        <h2>Listen</h2>
+        <div className="player media-section">
+          <WaveformPlayer src={api.mp3Url(id)} />
+        </div>
+        <button className="link" onClick={() => setShowText((v) => !v)}>
+          {showText ? 'Hide' : 'Show'} transcript and translation
+        </button>
+        {showText && (
+          <div className="paragraphs">
+            {passage.paragraphs.map((p, i) => (
+              <div key={i} className="pair">
+                <p lang="ru">{p.transcript}</p>
+                <p>{p.translation}</p>
+              </div>
+            ))}
+          </div>
         )}
       </section>
 

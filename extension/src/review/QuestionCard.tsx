@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { IssueCode, NextCandidate } from '../shared/api';
 
-const LETTERS = ['A', 'B', 'C', 'D'];
-
 function shuffle<T>(items: T[]): T[] {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {
@@ -12,7 +10,11 @@ function shuffle<T>(items: T[]): T[] {
   return a;
 }
 
-/** One candidate for review: options in a fresh random order, warnings, and Accept / Regenerate. */
+/**
+ * One candidate for review. It starts as a learner sees it, the stem and shuffled
+ * answers, like the passage player. "Show answer and details" marks the correct answer
+ * and shows everything else. The reviewer's choice is never saved.
+ */
 export function QuestionCard({
   next,
   pointType,
@@ -31,6 +33,8 @@ export function QuestionCard({
 }) {
   const c = next.candidate;
   const [notInAudio, setNotInAudio] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [choice, setChoice] = useState<number | null>(null);
 
   // PLAN.md: answers are stored unshuffled and shuffled each time a question is shown.
   const options = useMemo(
@@ -47,43 +51,73 @@ export function QuestionCard({
 
   return (
     <article className="card">
-      {next.best_attempt && (
-        <p className="banner warn">
-          Nothing passed validation, so this is the best attempt. Check the warnings before accepting.
-        </p>
-      )}
-      <div className="meta">
-        {c.id} · point {c.point_id} · level {c.item_level} · {c.question_type.replace(/_/g, ' ')}
+      <div className="player questions-section">
+        {next.best_attempt && <span className="attempt-tag">best attempt</span>}
+        <fieldset>
+          <legend>{c.stem}</legend>
+          {options.map((o, i) => {
+            const id = `answer-${c.id}-${i}`;
+            const correct = revealed && o.type === null;
+            return (
+              <div className="form-control" key={o.text}>
+                <input
+                  type="radio"
+                  id={id}
+                  name={`question-${c.id}`}
+                  checked={choice === i}
+                  disabled={revealed}
+                  onChange={() => setChoice(i)}
+                />
+                <label htmlFor={id}>
+                  <span className={correct ? 'correct-answer' : undefined}>{o.text}</span>
+                  {revealed && (
+                    <span className={correct ? 'tag correct' : 'tag'}>
+                      {correct ? 'correct' : o.type!.replace(/_/g, ' ')}
+                    </span>
+                  )}
+                </label>
+              </div>
+            );
+          })}
+        </fieldset>
+        <div className="question-actions">
+          <button type="button" className="answers-button" aria-pressed={revealed} onClick={() => setRevealed((v) => !v)}>
+            {revealed ? 'Hide answer and details' : 'Show answer and details'}
+          </button>
+        </div>
       </div>
-      <h3 className="stem">{c.stem}</h3>
-      <ol className="options">
-        {options.map((o, i) => (
-          <li key={o.text} className={o.type === null ? 'correct' : undefined}>
-            <span className="letter">{LETTERS[i]}</span>
-            <span className="text">{o.text}</span>
-            <span className="tag">{o.type === null ? 'correct' : o.type.replace(/_/g, ' ')}</span>
-          </li>
-        ))}
-      </ol>
 
-      <div className="evidence">
-        <span className="label">Evidence</span> <span lang="ru">{c.evidence_span}</span>
-      </div>
+      {revealed && (
+        <div className="details">
+          {next.best_attempt && (
+            <p className="banner warn">
+              Nothing passed validation, so this is the best attempt. Check the warnings before accepting.
+            </p>
+          )}
+          <div className="meta">
+            {c.id} · point {c.point_id} · level {c.item_level} · {c.question_type.replace(/_/g, ' ')}
+          </div>
 
-      {c.issues.length > 0 && (
-        <ul className="issues">
-          {c.issues.map((i) => (
-            <li key={i.code} className={isHard(i.code) ? 'hard' : 'soft'}>
-              <strong>{describe(i.code)?.user_text ?? i.code}</strong> {i.note}
-            </li>
-          ))}
-        </ul>
+          <div className="evidence">
+            <span className="label">Evidence</span> <span lang="ru">{c.evidence_span}</span>
+          </div>
+
+          {c.issues.length > 0 && (
+            <ul className="issues">
+              {c.issues.map((i) => (
+                <li key={i.code} className={isHard(i.code) ? 'hard' : 'soft'}>
+                  <strong>{describe(i.code)?.user_text ?? i.code}</strong> {i.note}
+                </li>
+              ))}
+            </ul>
+          )}
+          {c.issues.length === 0 && <p className="ok">No warnings.</p>}
+
+          <p className="explanation">
+            <span className="label">Learner explanation</span> {c.explanation_for_learner}
+          </p>
+        </div>
       )}
-      {c.issues.length === 0 && <p className="ok">No warnings.</p>}
-
-      <p className="explanation">
-        <span className="label">Learner explanation</span> {c.explanation_for_learner}
-      </p>
 
       <label className="check">
         <input type="checkbox" checked={notInAudio} onChange={(e) => setNotInAudio(e.target.checked)} />
