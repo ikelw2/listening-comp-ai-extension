@@ -142,6 +142,8 @@ export interface UsageRecord {
 export interface TextToolResult {
   text: string;
   usage: UsageRecord;
+  /** Further calls, e.g. splitting a long speaker turn into paragraphs. */
+  extra_usage: UsageRecord[];
 }
 
 /** An error the API explained (ProblemDetails), or a network failure. */

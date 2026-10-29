@@ -21,6 +21,8 @@ RULES
 - Translate idioms by meaning, not word for word.
 - If a paragraph is already English or is not translatable (for example a
   stray label), return it unchanged.
+- A paragraph may start with a speaker label such as «[Спикер 1, ж]».
+  Translate it as [Speaker 1, f] (м becomes m) and keep it at the start.
 
 OUTPUT
 JSON only, matching the schema: {"translations": ["...", ...]}.

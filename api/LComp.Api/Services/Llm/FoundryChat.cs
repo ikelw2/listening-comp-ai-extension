@@ -69,11 +69,15 @@ public sealed class FoundryChat(
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
 
     private sealed record TranscriptionTokens(int InputTokens, int OutputTokens);
-    private sealed record TranscriptionResult(string Text, TranscriptionTokens? Usage);
+    private sealed record TranscriptionResult(string Text, List<SpeechSegment>? Segments, TranscriptionTokens? Usage);
 
-    /// <summary>Speech to text of an audio file (mp3, webm, wav...), priced from the tokens it reports.</summary>
-    public async Task<(string Text, UsageRecord Usage)> TranscribeAsync(
-        string step, string model, Stream audio, string fileName, string language, CancellationToken ct)
+    /// <summary>
+    /// Speech to text of an audio file (mp3, webm, wav...), priced from the tokens it reports.
+    /// With <paramref name="diarize"/> (a diarizing model such as gpt-4o-transcribe-diarize), the
+    /// result also has the speaker segments; otherwise Segments is empty.
+    /// </summary>
+    public async Task<(string Text, List<SpeechSegment> Segments, UsageRecord Usage)> TranscribeAsync(
+        string step, string model, Stream audio, string fileName, string language, bool diarize, CancellationToken ct)
     {
         var o = options.Value;
         var endpoint = string.IsNullOrWhiteSpace(o.TranscriptionEndpoint) ? o.Endpoint : o.TranscriptionEndpoint;
@@ -85,8 +89,10 @@ public sealed class FoundryChat(
         {
             { new StreamContent(audio), "file", fileName },
             { new StringContent(language), "language" },
-            { new StringContent("json"), "response_format" },
+            { new StringContent(diarize ? "diarized_json" : "json"), "response_format" },
         };
+        // Diarizing needs a chunking strategy for anything over 30 seconds.
+        if (diarize) form.Add(new StringContent("auto"), "chunking_strategy");
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
         request.Headers.Add("api-key", apiKey);
         using var response = await Http.SendAsync(request, ct);
@@ -101,8 +107,11 @@ public sealed class FoundryChat(
         var usage = ToUsage(step, model, result.Usage?.InputTokens ?? 0, result.Usage?.OutputTokens ?? 0, 0);
         logger.LogInformation("{Step} on {Model}: {InputTokens} in, {OutputTokens} out, {Chars} chars, ${CostUsd}",
             step, model, usage.InputTokens, usage.OutputTokens, result.Text.Length, usage.CostUsd?.ToString("0.#####") ?? "?");
-        return (result.Text.Trim(), usage);
+        return (result.Text.Trim(), result.Segments ?? [], usage);
     }
+
+    /// <summary>One stretch of speech from a diarizing model; Speaker is its label (A, B...).</summary>
+    public sealed record SpeechSegment(string? Speaker, double Start, double End, string Text);
 
     private OpenAIClient Client()
     {

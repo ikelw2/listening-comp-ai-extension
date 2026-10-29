@@ -29,6 +29,12 @@ public sealed class FoundryOptions
     public string TranscriptionModel { get; set; } = "";
 
     /// <summary>
+    /// Speech-to-text deployment that also tells speakers apart (e.g. gpt-4o-transcribe-diarize), used
+    /// when the side panel asks for speaker labels. Lives on the same resource as TranscriptionModel.
+    /// </summary>
+    public string DiarizeModel { get; set; } = "";
+
+    /// <summary>
     /// The Foundry resource holding <see cref="TranscriptionModel"/>, when it isn't <see cref="Endpoint"/>
     /// (speech-to-text models are offered in fewer regions). Empty means Endpoint.
     /// </summary>

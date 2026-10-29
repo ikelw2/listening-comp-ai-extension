@@ -36,7 +36,7 @@ public sealed class TextToolsController(
         {
             await using var audio = request.Audio.OpenReadStream();
             return await transcription.TranscribeAsync(
-                audio, request.Language, request.DurationMs, request.CropStartMs, request.CropEndMs, ct);
+                audio, request.Language, request.DurationMs, request.CropStartMs, request.CropEndMs, request.Speakers, ct);
         });
     }
 
@@ -45,14 +45,18 @@ public sealed class TextToolsController(
     [ProducesResponseType<TextToolResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
     public Task<IActionResult> Paragraphize([FromBody] ParagraphizeRequest request, CancellationToken ct) =>
-        RunAsync("Paragraphize", () => paragraphizer.ParagraphizeAsync(content.Language(request.Language), request.Text, ct));
+        RunAsync("Paragraphize", async () =>
+        {
+            var (text, usage) = await paragraphizer.ParagraphizeAsync(content.Language(request.Language), request.Text, ct);
+            return (text, [usage]);
+        });
 
-    private async Task<IActionResult> RunAsync(string what, Func<Task<(string Text, UsageRecord Usage)>> run)
+    private async Task<IActionResult> RunAsync(string what, Func<Task<(string Text, List<UsageRecord> Usage)>> run)
     {
         try
         {
             var (text, usage) = await run();
-            return new JsonResult(new TextToolResponse(text, usage), FilePassageStorage.PassageJson);
+            return new JsonResult(new TextToolResponse(text, usage[0], usage[1..]), FilePassageStorage.PassageJson);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ClientModel.ClientResultException)
         {
@@ -79,6 +83,9 @@ public sealed class TranscriptionRequest
 
     [Range(1, int.MaxValue)]
     public int? CropEndMs { get; set; }
+
+    /// <summary>Paragraph by speaker with «[Спикер N, ж/м]» labels (diarizing model, costs several times more).</summary>
+    public bool Speakers { get; set; }
 }
 
 public sealed class ParagraphizeRequest
@@ -91,4 +98,6 @@ public sealed class ParagraphizeRequest
     public string Language { get; set; } = "ru";
 }
 
-public sealed record TextToolResponse(string Text, UsageRecord Usage);
+/// <param name="Usage">The main call (its model names the text source).</param>
+/// <param name="ExtraUsage">Further calls, e.g. splitting a long speaker turn into paragraphs.</param>
+public sealed record TextToolResponse(string Text, UsageRecord Usage, List<UsageRecord> ExtraUsage);

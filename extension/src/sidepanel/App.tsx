@@ -150,6 +150,8 @@ export function App() {
   const [text, setText] = useArticleText();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Off by default: speaker labels need the diarizing model, which costs several times more.
+  const [labelSpeakers, setLabelSpeakers] = useState(false);
   const textSource = useSessionValue<string>(STATE_KEYS.textSource, 'article');
   const pendingUsage = useSessionValue<UsageRecord[]>(STATE_KEYS.pendingUsage, []);
   const transcribedCrop = useSessionValue<CropSpan | null>(STATE_KEYS.transcribedCrop, null);
@@ -211,7 +213,7 @@ export function App() {
     try {
       const result = await call();
       replaceText(result.text, sourceOf(result));
-      await chrome.storage.session.set({ [STATE_KEYS.pendingUsage]: [...pendingUsage, result.usage], ...extra });
+      await chrome.storage.session.set({ [STATE_KEYS.pendingUsage]: [...pendingUsage, result.usage, ...(result.extra_usage ?? [])], ...extra });
       setTool({
         status: 'done',
         message: `Done.${copied ? ' The previous text is on the clipboard.' : ''}`,
@@ -231,6 +233,7 @@ export function App() {
         const form = new FormData();
         form.append('audio', audio, 'capture.webm');
         form.append('language', 'ru');
+        form.append('speakers', String(labelSpeakers));
         form.append('durationMs', String(Math.round(crop?.durationMs ?? recording.durationMs)));
         if (crop && (crop.startMs > 0 || crop.endMs < crop.durationMs)) {
           form.append('cropStartMs', String(Math.round(crop.startMs)));
@@ -254,6 +257,7 @@ export function App() {
         const form = new FormData();
         form.append('audio', file, file.name);
         form.append('language', 'ru');
+        form.append('speakers', String(labelSpeakers));
         form.append('durationMs', String(await durationMs(file)));
         return api.transcribe(form);
       },
@@ -356,8 +360,15 @@ export function App() {
             {capture.status === 'recorded' ? 'Record again' : 'Start recording'}
           </button>
         )}
+        <label
+          className="speakers-option push-right"
+          title="Start a new paragraph for each speaker and label it «[Спикер 1, ж]» (ж female, м male, from the voice). Applies to Transcribe audio and Transcribe file. Costs several times more than plain transcription."
+        >
+          <input type="checkbox" checked={labelSpeakers} onChange={(e) => setLabelSpeakers(e.target.checked)} />
+          Label speakers
+        </label>
         <button
-          className="secondary push-right"
+          className="secondary"
           onClick={transcribe}
           disabled={capture.status !== 'recorded' || toolBusy}
           title="Write the transcript from the recording (only the cropped part) with a speech-to-text model, replacing the text below. The old text is copied to the clipboard first."
