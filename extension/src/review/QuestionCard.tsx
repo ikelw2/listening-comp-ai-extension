@@ -31,7 +31,6 @@ export function QuestionCard({
 }) {
   const c = next.candidate;
   const [notInAudio, setNotInAudio] = useState(false);
-  const [showExplanation, setShowExplanation] = useState(false);
 
   // PLAN.md: answers are stored unshuffled and shuffled each time a question is shown.
   const options = useMemo(
@@ -82,13 +81,9 @@ export function QuestionCard({
       )}
       {c.issues.length === 0 && <p className="ok">No warnings.</p>}
 
-      {showExplanation ? (
-        <p className="explanation">{c.explanation_for_learner}</p>
-      ) : (
-        <button className="link" onClick={() => setShowExplanation(true)}>
-          Show learner explanation
-        </button>
-      )}
+      <p className="explanation">
+        <span className="label">Learner explanation</span> {c.explanation_for_learner}
+      </p>
 
       <label className="check">
         <input type="checkbox" checked={notInAudio} onChange={(e) => setNotInAudio(e.target.checked)} />
